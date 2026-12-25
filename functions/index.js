@@ -11,7 +11,11 @@ setGlobalOptions({ region: "europe-west1", maxInstances: 5 });
 const db = getFirestore();
 exports.join = onCall((req) => join(account(req), req.data));
 exports.laundry = onCall((req) => act(account(req), req.data));
-Object.assign(exports, require("./billing"));
+// Firebase discovers secret parameters before applying the CLI's --only filter.
+// Keep the Stripe module unloaded until this deployment opts into billing.
+if (require("./package.json").config?.stripeEnabled === true) {
+  Object.assign(exports, require("./billing"));
+}
 
 async function notify(uid, body, tag) {
   const ref = db.doc("devices/" + uid);

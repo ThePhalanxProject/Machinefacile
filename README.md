@@ -25,7 +25,7 @@ npm ci --prefix functions
 firebase deploy --project "$PROJECT" --only firestore:rules,hosting,functions:join,functions:laundry,functions:available,functions:remind
 ```
 
-If the first Eventarc deployment reports service agent propagation, wait a few minutes and retry. A deploy requesting payment secrets can use the full Stripe setup below first.
+If the first Eventarc deployment reports service agent propagation, wait a few minutes and retry. The default deployment loads only the four laundry functions. Payment buttons cannot start Checkout until Stripe is configured.
 
 3. Provision the building from a trusted local terminal. Use Application Default Credentials with access to this project. The terminal prints single-use codes. Keep them private. Repeating setup adds invitations without resetting the machines.
 
@@ -55,8 +55,11 @@ YEAR_PRICE=price_REPLACE_YEAR
 ```sh
 firebase functions:secrets:set STRIPE_SECRET_KEY --project "$PROJECT"
 firebase functions:secrets:set STRIPE_WEBHOOK_SECRET --project "$PROJECT"
+npm --prefix functions pkg set config.stripeEnabled=true --json
 firebase deploy --project "$PROJECT" --only functions,hosting,firestore:rules
 ```
+
+Keep the stripeEnabled flag set in every checkout used for full deployments after enabling payments. A full deployment without the flag can propose deleting the billing functions.
 
 5. Check the deployed webhook URL and delivery logs. Access is granted by a verified webhook after retrieving an active subscription with a paid invoice. A return from Checkout alone grants nothing. A failed renewal does not extend access. An abandoned checkout can be resumed on the same plan. Changing plans may take up to 35 minutes while it expires.
 6. Test both prices, cancellation, failed renewal and payment recovery. Use separate Firebase projects for sandbox and live data. Repeat the setup with live prices and secrets only after checking the payment flow, seller details, terms, privacy information, support and tax settings. No live credentials are included.
