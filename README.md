@@ -6,9 +6,9 @@ French mobile web app for one or more residences. Each residence starts with fiv
 
 - Any verified account can join residence01 without a code. Everyone who joins can view display names and machine status. Only admins use single-use invitations. Keep these private.
 - All registered residents of the building see current names and timers. Use a short display name. Other residents cannot see billing data or email addresses.
-- First successful washer start is free without a card. Starting consumes the offer immediately, even for an early release. Dryers require a subscription. Paid subscribers get both types for €1 per month or €10 per 12 months. A paid subscription supersedes any unused trial.
+- One washer start and one dryer start are free per account, in either order. Each credit is consumed at start, even for an early release. Existing trial users keep their remaining credits. Paid subscribers get both types for €1 per month or €10 per 12 months. A paid subscription supersedes any unused trial.
 - Only the current owner and a building admin can release a cycle, even after expiry. Admins can put idle machines into maintenance. Admin access is free. The admin controls appear on the machine cards.
-- Firestore transactions check the account, availability and cycle ID. History records who released a cycle. Browser writes are denied. Notifications use the latest device registered per account. Users can watch availability for three hours and request a five-minute reminder, then two-minute reminders. Delivery depends on device permissions and connectivity. The scheduled job checks every minute.
+- Firestore transactions check the account, availability and cycle ID. History records who released a cycle. Browser writes are denied. In-app alerts appear for ten seconds and beep after user interaction. Background notifications use the latest device registered per account and follow phone sound settings. Users can watch availability for three hours and request a five-minute reminder, then two-minute reminders. Delivery depends on device permissions and connectivity. The scheduled job checks every minute.
 
 ## Deploy a pilot
 

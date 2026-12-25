@@ -31,9 +31,9 @@ test(
     await invite.set({building, admin: true});
     await join(admin, {name: "Sam", code: admin});
     await assert.rejects(join(randomUUID(), {name: "Sam", code: admin}));
-    for (const id of ["W01", "W02", "D01"])
+    for (const id of ["W01", "W02", "D01", "D02"])
       await washer(id).set({
-        type: id === "D01" ? "dryer" : "washer",
+        type: id.startsWith("D") ? "dryer" : "washer",
         status: "free",
         owner: null,
       });
@@ -47,6 +47,10 @@ test(
         ).length,
         1,
       );
+    // Dryer first, with two competing requests.
+    await race([start(a, "D01"), start(a, "D02")]);
+    const dryer = (await washer("D01").get()).data().owner ? "D01" : "D02";
+    await release(a, dryer, (await washer(dryer).get()).data().cycle);
     await assert.rejects(start(a, "D01"));
     await race([start(a, "W01"), start(a, "W02")]);
     const id = (await washer("W01").get()).data().owner ? "W01" : "W02";
@@ -60,6 +64,13 @@ test(
     await race([start(b, id), start(c, id)]);
     const m = (await washer(id).get()).data();
     await release(m.owner, id, m.cycle);
+    // A pre-upgrade account with a used wash still has one free dry.
+    const legacy = randomUUID();
+    await db.doc("users/" + legacy).set({building, name: "Lou", used: true, paidUntil: 0});
+    await assert.rejects(start(legacy, "W01"));
+    await start(legacy, "D01");
+    await release(legacy, "D01", (await washer("D01").get()).data().cycle);
+    await assert.rejects(start(legacy, "D02"));
     await db.doc("users/" + a).update({ paidUntil: Date.now() + 60000 });
     await start(a, "D01");
     await db.doc("users/" + a).update({ paidUntil: 0 });

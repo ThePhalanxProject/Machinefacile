@@ -34,6 +34,7 @@ async function join(uid, { code = "", name } = {}) {
       admin: Boolean(invitation),
       name: name.trim(),
       used: false,
+      dryerUsed: false,
       paidUntil: 0,
       watchUntil: 0,
     });
@@ -87,12 +88,15 @@ async function act(uid, data) {
       );
       const trial = !p.admin && p.paidUntil <= now;
       if (trial) {
+        // Preserve the original washer flag on existing accounts.
+        check(["washer", "dryer"].includes(m.type));
+        const flag = m.type === "dryer" ? "dryerUsed" : "used";
         check(
-          !p.used && m.type === "washer",
+          !p[flag] && !p.paidUntil && !p.plan,
           "Abonnement requis.",
           "failed-precondition",
         );
-        tx.update(u, { used: true });
+        tx.update(u, { [flag]: true });
       }
       const key = randomUUID(),
         end = now + minutes * minute;
@@ -116,6 +120,7 @@ async function act(uid, data) {
         started: now,
         end,
         snoozes: 0,
+        reminderAt: null,
       });
     }
     check(m.owner && (p.admin || uid === m.owner));
@@ -133,6 +138,7 @@ async function act(uid, data) {
         end: null,
         started: null,
         snoozes: 0,
+        reminderAt: null,
       });
     }
     if (action === "extend") {
@@ -146,12 +152,13 @@ async function act(uid, data) {
       return patch({ end });
     }
     check(action === "snooze" && m.end <= now);
+    const reminderAt = now + (m.snoozes ? 2 : 5) * minute;
     tx.set(alarm, {
       building: p.building,
       id,
-      due: now + (m.snoozes ? 2 : 5) * minute,
+      due: reminderAt,
     });
-    return patch({ status: "ready", snoozes: m.snoozes + 1 });
+    return patch({ status: "ready", reminderAt, snoozes: m.snoozes + 1 });
   });
 }
 module.exports = { join, act, check, account, digest };

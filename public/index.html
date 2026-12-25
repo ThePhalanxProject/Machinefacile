@@ -508,6 +508,17 @@
           grid-template-columns: repeat(3, 1fr);
         }
       }
+
+      #machineAlert {text-align:center; width:min(92vw,440px);padding:32px 24px;color:white;background:#2b4c5c}
+      #machineAlert[data-kind="free"] {background:#14624f}
+      #machineAlert::backdrop {background:#10222eb8}
+      #alertMachine {font-weight:700;font-size:21px;color:#ffda8e}
+      #alertTitle {font-size:clamp(29px,8vw,42px);line-height:1.08;margin:18px 0}
+      #alertBody {font-size:19px;margin:0 0 24px}
+      @media (prefers-reduced-motion:no-preference) {
+        #machineAlert[open] {animation: popUp .28s ease-out}
+        @keyframes popUp {from{opacity:0;transform:translateY(50px) scale(.93)}}
+      }
     </style>
   </head>
   <body>
@@ -516,7 +527,7 @@
         <img src="icons/icon-192.png" width="72" alt="" />
         <h1>Machines faciles</h1>
         <p id="intro">
-          Premier lavage offert, sans carte. Puis 1 € par mois ou 10 € pour 12
+          Un lavage et un séchage offerts, sans carte. Puis 1 € par mois ou 10 € pour 12
           mois, lavage et séchage inclus.
         </p>
         <form id="login" hidden>
@@ -597,12 +608,19 @@
         <div class="grid" id="dryer"></div>
       </section>
       <footer>
+        <button id="testSound" class="plain">Tester le bip</button> ·
         <button id="push" class="plain">
           Activer les rappels sur cet appareil
         </button>
         · <button class="plain logout">Se déconnecter</button>
       </footer>
     </div>
+    <dialog id="machineAlert" aria-labelledby="alertTitle" aria-describedby="alertMachine alertBody">
+      <div id="alertMachine"></div>
+      <h2 id="alertTitle"></h2>
+      <p id="alertBody"></p>
+      <form method="dialog"><button class="ob-btn" autofocus>Compris</button></form>
+    </dialog>
     <dialog id="offer">
       <h2>Mon abonnement</h2>
       <p id="terms">

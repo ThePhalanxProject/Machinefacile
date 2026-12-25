@@ -33,6 +33,7 @@ async function sync(sub) {
     if (sub.status === "active" && sub.latest_invoice?.status === "paid") {
       tx.update(u, {
         used: true,
+        dryerUsed: true,
         subscription: id,
         plan,
         paidUntil: Math.max(p.paidUntil, item.current_period_end * 1000),

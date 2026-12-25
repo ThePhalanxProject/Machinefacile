@@ -178,9 +178,18 @@ async function boot() {
             F.collection(db, "buildings", profile.building, "machines"),
             { includeMetadataChanges: true },
             (list) => {
+              const previous = live ? machines : [];
               live = !list.metadata.fromCache;
               machines = list.docs.map((d) => ({ ...d.data(), id: d.id }));
               render();
+              if (live && profile.watchUntil > Date.now()) {
+                for (const m of machines) {
+                  const before = previous.find(item => item.id === m.id);
+                  if (m.status === "free" && before?.owner && before.owner !== uid) alertMachine(m, true);
+                }
+              }
+              if (popup.open && popup.dataset.kind === "free" &&
+                  !machines.some(m=>m.id===popup.dataset.machine && m.status==="free")) popup.close();
             },
             () => {
               live = false;
@@ -243,13 +252,22 @@ function button(parent, label, fn, style = "ghost") {
   };
   parent.append(b);
 }
+function credit(type) {
+  return !profile.plan && !profile.paidUntil && !(type === "dryer" ? profile.dryerUsed : profile.used);
+}
+function creditLabel() {
+  if (credit("washer") && credit("dryer")) return "1 lavage et 1 séchage offerts";
+  if (credit("washer")) return "1 lavage offert restant";
+  if (credit("dryer")) return "1 séchage offert restant";
+  return "Abonnement requis pour le prochain cycle";
+}
 function choose(m) {
-  if (!paid() && (profile.used || m.type !== "washer")) return openPlans();
+  if (!paid() && !credit(m.type)) return openPlans();
   selected = m;
   $("title").textContent = "Démarrer " + m.id;
   $("warning").textContent = paid()
     ? "Démarrez aussi la machine sur place."
-    : "Ce démarrage utilisera votre unique lavage offert. Le séchage nécessite un abonnement.";
+    : "Ce démarrage utilisera votre " + (m.type==="dryer"?"séchage":"lavage") + " offert.";
   const presets = m.type === "washer" ? [30, 45, 60, 90] : [40, 60, 80, 100];
   $("minutes").value = presets[1];
   $("choices").replaceChildren();
@@ -276,9 +294,7 @@ function render() {
     : paid()
       ? (profile.cancelAtEnd ? "Fin le " : "Accès jusqu’au ") +
         new Date(profile.paidUntil).toLocaleDateString("fr-FR")
-      : profile.used
-        ? "Abonnement requis pour le prochain cycle"
-        : "1 lavage offert · hors séchage";
+      : creditLabel();
   const watch = profile.watchUntil > Date.now();
   $("watchText").textContent = watch
     ? "Alertes de disponibilité jusqu’à " +
@@ -344,15 +360,74 @@ function render() {
   }
   updateTimers();
 }
+let audio, alertTimeout;
+const popup = $("machineAlert");
+const queue = [];
+function unlockAudio() {
+  try {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return;
+    audio ||= new Context();
+    if (audio.state !== "running") audio.resume().catch(() => {});
+  } catch { /* Visual alerts remain available. */ }
+}
+for (const event of ["pointerup", "keydown", "click"]) {
+  document.addEventListener(event, unlockAudio, {capture:true});
+}
+function beep() {
+  if (!audio || audio.state !== "running") return false;
+  for (const [offset, hz] of [[0, 660], [0.2, 880]]) {
+    const tone = audio.createOscillator(), gain = audio.createGain();
+    const at = audio.currentTime + offset;
+    tone.frequency.value = hz;
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(0.18, at + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.17);
+    tone.connect(gain).connect(audio.destination);
+    tone.start(at);
+    tone.stop(at + 0.18);
+  }
+  return true;
+}
+bind("testSound", async () => {
+  unlockAudio();
+  if (audio) await audio.resume();
+  if (!beep()) note("Son indisponible sur cet appareil.");
+});
+function alertMachine(m, free = false) {
+  queue.push({id:m.id, cycle:m.cycle, free});
+  nextAlert();
+}
+function nextAlert() {
+  if (popup.open || document.hidden) return;
+  while (queue.length) {
+    const {id, cycle, free} = queue.shift();
+    const m = machines.find(item=>item.id===id);
+    if (!m || (free ? m.status!=="free" || profile.watchUntil<=Date.now() : m.cycle!==cycle || m.owner!==uid)) continue;
+    $("alertMachine").textContent = (m.type==="washer"?"Lave-linge ":"Sèche-linge ")+id;
+    $("alertTitle").textContent = free ? "Machine libre !" : "Cycle terminé !";
+    $("alertBody").textContent = free ? "La machine est disponible maintenant." : "Votre linge est prêt. Pensez à le récupérer.";
+    popup.dataset.machine=id;
+    popup.dataset.kind=free?"free":"done";
+    popup.showModal();
+    alertTimeout=setTimeout(()=>popup.close(),10000);
+    beep();
+    break;
+  }
+}
+popup.addEventListener("close",()=>{clearTimeout(alertTimeout);nextAlert()});
+document.addEventListener("visibilitychange",nextAlert);
 const announced = new Set();
+
 function updateTimers() {
   for (const m of machines) {
     if (!m.owner) continue;
     const seconds = Math.max(0, Math.ceil((m.end - Date.now()) / 1000));
     const card = $(m.id);
-    if (!seconds && m.owner === uid && !announced.has(m.cycle)) {
-      announced.add(m.cycle);
-      note(m.id + " · Votre linge est prêt à récupérer.");
+    const key = m.cycle + "/" + (m.reminderAt || 0);
+    if (live && !seconds && m.owner === uid && (!m.reminderAt || Date.now() >= m.reminderAt) && !announced.has(key)) {
+      announced.add(key);
+      alertMachine(m);
     }
     card.querySelector(".time").textContent =
       Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
@@ -400,8 +475,12 @@ async function enablePush() {
 bind("push", enablePush);
 bind("watch", async () => {
   const active = profile.watchUntil <= Date.now();
-  if (active) await enablePush();
+  let foregroundOnly = false;
+  if (active) {
+    try { await enablePush(); } catch { foregroundOnly = true; }
+  }
   await call("laundry", { action: "watch", active });
+  if (foregroundOnly) note("Alertes activées dans l’application ouverte uniquement.");
 });
 if ("serviceWorker" in navigator)
   navigator.serviceWorker
