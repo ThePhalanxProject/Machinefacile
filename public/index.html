@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Machines faciles</title>
+    <meta
+      name="description"
+      content="Suivez en direct les machines à laver et sécheuses libres de votre salle de lavage."
+    />
+    <meta name="theme-color" content="#2B4C5C" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" href="./icons/favicon-32.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <meta name="apple-mobile-web-app-title" content="Machines faciles" />
+    <style>
+      :root {
+        --bg: #eff3f1;
+        --ink: #1c2b2e;
+        --ink-soft: #526066;
+        --primary: #2b4c5c;
+        --primary-dark: #1d3540;
+        --accent: #f2b33d;
+        --free: #3e8e63;
+        --free-bg: #e4f3ea;
+        --busy: #e1604a;
+        --busy-bg: #fbe7e2;
+        --done: #c6432e;
+        --done-bg: #fbe0da;
+        --card: #ffffff;
+        --line: #dce4e1;
+        --shadow: 0 6px 20px rgba(28, 43, 46, 0.08);
+        --radius-card: 26px;
+        --safe-t: env(safe-area-inset-top, 0px);
+        --safe-b: env(safe-area-inset-bottom, 0px);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #12181a;
+          --ink: #f2f5f3;
+          --ink-soft: #aebec2;
+          --card: #1b2426;
+          --line: #2a3538;
+          --free-bg: #173327;
+          --busy-bg: #3a2420;
+          --done-bg: #3a2420;
+          --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #12181a;
+        --ink: #f2f5f3;
+        --ink-soft: #aebec2;
+        --card: #1b2426;
+        --line: #2a3538;
+        --free-bg: #173327;
+        --busy-bg: #3a2420;
+        --done-bg: #3a2420;
+        --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        padding-top: var(--safe-t);
+        padding-bottom: var(--safe-b);
+        -webkit-tap-highlight-color: transparent;
+      }
+      h1,
+      h2,
+      h3,
+      .display {
+        font-family:
+          "Baloo 2",
+          -apple-system,
+          sans-serif;
+        font-weight: 700;
+      }
+      button {
+        font-family: inherit;
+        cursor: pointer;
+      }
+      .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+      }
+      button:focus-visible,
+      input:focus-visible,
+      .chip:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      /* ---------- Onboarding ---------- */
+      #onboarding {
+        position: fixed;
+        inset: 0;
+        background: var(--primary);
+        color: #fff;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        padding: calc(28px + var(--safe-t)) 26px calc(28px + var(--safe-b));
+      }
+      #onboarding.hidden {
+        display: none;
+      }
+      .ob-step {
+        display: none;
+        flex: 1;
+        flex-direction: column;
+        justify-content: center;
+        max-width: 420px;
+        margin: 0 auto;
+        width: 100%;
+      }
+      .ob-step.active {
+        display: flex;
+      }
+      .ob-emoji {
+        font-size: 52px;
+        margin-bottom: 18px;
+      }
+      .ob-step h1 {
+        font-size: 28px;
+        line-height: 1.2;
+        margin: 0 0 14px;
+      }
+      .ob-step p {
+        font-size: 16px;
+        line-height: 1.5;
+        color: #d8e3e6;
+        margin: 0 0 28px;
+      }
+      .ob-btn {
+        background: var(--accent);
+        color: var(--primary-dark);
+        border: none;
+        border-radius: 16px;
+        padding: 16px 20px;
+        font-size: 17px;
+        font-weight: 700;
+        width: 100%;
+      }
+      .ob-btn.secondary {
+        background: transparent;
+        color: #fff;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+        margin-top: 10px;
+      }
+      .ob-input {
+        width: 100%;
+        padding: 16px;
+        border-radius: 16px;
+        border: none;
+        font-size: 17px;
+        margin-bottom: 14px;
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+      }
+      .ob-input::placeholder {
+        color: #b9cbd0;
+      }
+      .ob-dots {
+        display: flex;
+        gap: 6px;
+        justify-content: center;
+        margin-bottom: 26px;
+      }
+      .ob-dots span {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.3);
+      }
+      .ob-dots span.on {
+        background: var(--accent);
+      }
+
+      /* ---------- App shell ---------- */
+      #app {
+        display: none;
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 0 18px 100px;
+      }
+      #app.visible {
+        display: block;
+      }
+      header.top {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: var(--bg);
+        padding: calc(18px + var(--safe-t)) 2px 12px;
+        margin: 0 -2px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .brand-mark {
+        width: 34px;
+        height: 34px;
+        flex: none;
+      }
+      .brand h1 {
+        font-size: 22px;
+        margin: 0;
+        color: var(--primary);
+      }
+      .brand-sub {
+        font-size: 12.5px;
+        color: var(--ink-soft);
+        margin-top: 1px;
+      }
+      .mode-pill {
+        font-size: 11.5px;
+        padding: 3px 9px;
+        border-radius: 20px;
+        background: var(--line);
+        color: var(--ink-soft);
+        margin-left: auto;
+        white-space: nowrap;
+      }
+      .mode-pill.live {
+        background: var(--free-bg);
+        color: var(--free);
+      }
+
+      .watch-bar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 14px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 12px 14px;
+        box-shadow: var(--shadow);
+      }
+      .watch-bar p {
+        margin: 0;
+        font-size: 13.5px;
+        line-height: 1.35;
+      }
+      .watch-bar strong {
+        display: block;
+        font-size: 14.5px;
+      }
+      .switch {
+        position: relative;
+        width: 46px;
+        height: 27px;
+        flex: none;
+      }
+      .switch input {
+        opacity: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        position: absolute;
+        cursor: pointer;
+      }
+      .switch .track {
+        position: absolute;
+        inset: 0;
+        background: var(--line);
+        border-radius: 20px;
+        transition: 0.2s;
+      }
+      .switch .thumb {
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 21px;
+        height: 21px;
+        background: #fff;
+        border-radius: 50%;
+        transition: 0.2s;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+      }
+      .switch input:checked + .track {
+        background: var(--free);
+      }
+      .switch input:checked + .track + .thumb {
+        transform: translateX(19px);
+      }
+
+      section.group {
+        margin-top: 26px;
+      }
+      section.group h2 {
+        font-size: 15px;
+        text-transform: none;
+        color: var(--ink-soft);
+        margin: 0 0 12px;
+        font-weight: 700;
+        letter-spacing: 0.2px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+      }
+
+      .card {
+        background: var(--card);
+        border-radius: var(--radius-card);
+        padding: 16px;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--line);
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .porthole {
+        position: relative;
+        width: 88px;
+        height: 88px;
+        margin-bottom: 10px;
+      }
+      .porthole svg {
+        width: 100%;
+        height: 100%;
+        transform: rotate(-90deg);
+      }
+      .ring-bg {
+        fill: none;
+        stroke: var(--line);
+        stroke-width: 8;
+      }
+      .ring-progress {
+        fill: none;
+        stroke: var(--free);
+        stroke-width: 8;
+        stroke-linecap: round;
+        transition:
+          stroke-dashoffset 1s linear,
+          stroke 0.3s;
+      }
+      .porthole .icon {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 26px;
+      }
+      .card .label {
+        font-weight: 700;
+        font-size: 14.5px;
+        margin-bottom: 2px;
+      }
+      .card .status {
+        font-size: 12.5px;
+        font-weight: 700;
+        padding: 2px 10px;
+        border-radius: 20px;
+        margin-bottom: 8px;
+      }
+      .status.libre {
+        background: var(--free-bg);
+        color: var(--free);
+      }
+      .status.en_cours {
+        background: var(--busy-bg);
+        color: var(--busy);
+      }
+      .status.termine {
+        background: var(--done-bg);
+        color: var(--done);
+      }
+      .card .who {
+        font-size: 12px;
+        color: var(--ink-soft);
+        margin-bottom: 6px;
+        min-height: 15px;
+      }
+      .card .time {
+        font-family: "Baloo 2";
+        font-size: 20px;
+        font-weight: 700;
+        margin-bottom: 10px;
+        min-height: 24px;
+      }
+      .card .actions {
+        display: flex;
+        gap: 6px;
+        width: 100%;
+      }
+      .btn-mini {
+        flex: 1;
+        border: none;
+        border-radius: 12px;
+        padding: 9px 4px;
+        font-size: 12.5px;
+        font-weight: 700;
+      }
+      .btn-mini.primary {
+        background: var(--primary);
+        color: #fff;
+      }
+      .btn-mini.ghost {
+        background: var(--bg);
+        color: var(--ink);
+      }
+      .btn-mini.warn {
+        background: var(--done);
+        color: #fff;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      #onboarding {
+        overflow: auto;
+        position: relative;
+        min-height: 100%;
+      }
+      .ob-step {
+        margin: auto;
+        flex: none;
+      }
+      .actions {
+        flex-wrap: wrap;
+      }
+      .btn-mini {
+        min-width: 76px;
+      }
+      .card {
+        min-width: 0;
+      }
+      .who {
+        overflow-wrap: anywhere;
+        max-width: 100%;
+      }
+      .watch-bar {
+        justify-content: space-between;
+      }
+      dialog {
+        border: none;
+        border-radius: 24px;
+        padding: 24px;
+        width: min(92%, 400px);
+        color: var(--ink);
+      }
+      dialog::backdrop {
+        background: #122c38a6;
+      }
+      dialog p {
+        line-height: 1.55;
+      }
+      input,
+      select {
+        font: inherit;
+        padding: 12px;
+        width: 100%;
+        margin: 8px 0;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      .plain {
+        background: transparent;
+        color: inherit;
+        border: 0;
+        text-decoration: underline;
+        padding: 12px 4px;
+      }
+      #note {
+        position: fixed;
+        bottom: 16px;
+        left: 5%;
+        width: 90%;
+        z-index: 110;
+        background: #132f3d;
+        color: white;
+        padding: 16px;
+        border-radius: 16px;
+        text-align: center;
+      }
+      #app {
+        padding-bottom: 50px;
+      }
+      @media (min-width: 540px) {
+        .grid {
+          grid-template-columns: repeat(3, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="onboarding">
+      <div class="ob-step active">
+        <img src="icons/icon-192.png" width="72" alt="" />
+        <h1>Machines faciles</h1>
+        <p id="intro">
+          Premier lavage offert, sans carte. Puis 1 € par mois ou 10 € pour 12
+          mois, lavage et séchage inclus.
+        </p>
+        <form id="login" hidden>
+          <label
+            >Adresse e-mail<input
+              class="ob-input"
+              id="email"
+              type="email"
+              autocomplete="email"
+              required
+          /></label>
+          <label
+            >Mot de passe<input
+              class="ob-input"
+              id="pass"
+              type="password"
+              minlength="8"
+              autocomplete="current-password"
+              required
+          /></label>
+          <button class="ob-btn" id="submitLogin">Se connecter</button>
+          <button type="button" class="ob-btn secondary" id="toggle">
+            Créer un compte
+          </button>
+          <button type="button" class="plain" id="reset">
+            Mot de passe oublié ?
+          </button>
+        </form>
+        <div id="verify" hidden>
+          <button class="ob-btn" id="verified">J’ai validé mon e-mail</button
+          ><button class="plain" id="resend">Envoyer un nouveau lien</button>
+        </div>
+        <form id="join" hidden>
+          <label
+            >Prénom visible dans la résidence<input
+              class="ob-input"
+              id="name"
+              maxlength="24"
+              required
+          /></label>
+          <label
+            >Invitation à usage unique<input
+              class="ob-input"
+              id="code"
+              required
+          /></label>
+          <button class="ob-btn">Rejoindre ma résidence</button>
+        </form>
+        <button class="plain logout" hidden>Se déconnecter</button>
+        <span id="loading">Connexion à Firebase…</span>
+      </div>
+    </main>
+    <div id="app">
+      <header class="top">
+        <div class="brand">
+          <img class="brand-mark" src="icons/icon-192.png" alt="" />
+          <div>
+            <h1>Machines faciles</h1>
+            <div id="member" class="brand-sub"></div>
+          </div>
+          <span class="mode-pill" id="sync"></span>
+        </div>
+      </header>
+      <div class="watch-bar">
+        <p id="access"></p>
+        <button class="plain" id="plans">Abonnement</button>
+      </div>
+      <div class="watch-bar">
+        <p id="watchText"></p>
+        <button class="plain" id="watch">Activer</button>
+      </div>
+      <section class="group">
+        <h2>Machines à laver</h2>
+        <div class="grid" id="washer"></div>
+      </section>
+      <section class="group">
+        <h2>Sèche-linge</h2>
+        <div class="grid" id="dryer"></div>
+      </section>
+      <footer>
+        <button id="push" class="plain">
+          Activer les rappels sur cet appareil
+        </button>
+        · <button class="plain logout">Se déconnecter</button>
+      </footer>
+    </div>
+    <dialog id="offer">
+      <h2>Mon abonnement</h2>
+      <p id="terms">
+        Lavages et séchages inclus. Renouvellement automatique jusqu’à
+        résiliation. Gérez votre abonnement depuis cette page.
+      </p>
+      <button class="ob-btn" id="year">10 € / an · 2 mois offerts</button>
+      <button class="plain" id="month">1 € / mois</button>
+      <button class="plain" id="portal">Gérer ou résilier</button>
+      <form method="dialog"><button class="plain">Fermer</button></form>
+    </dialog>
+    <dialog id="duration">
+      <form id="start">
+        <h2 id="title"></h2>
+        <p id="warning"></p>
+        <label
+          >Durée en minutes<input
+            type="number"
+            min="1"
+            max="240"
+            required
+            id="minutes"
+        /></label>
+        <div id="choices"></div>
+        <button class="ob-btn">Démarrer</button
+        ><button class="plain" type="button" id="cancel">Annuler</button>
+      </form>
+    </dialog>
+    <div id="note" role="status" hidden></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

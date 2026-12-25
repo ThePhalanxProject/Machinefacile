@@ -1,0 +1,35 @@
+{
+  "name": "Machines faciles",
+  "short_name": "Machines faciles",
+  "description": "Suivez en direct les machines à laver et sécheuses libres de votre salle de lavage, et recevez une alerte quand votre linge est prêt.",
+  "start_url": "/",
+  "id": "/",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#EFF3F1",
+  "theme_color": "#2B4C5C",
+  "lang": "fr",
+  "dir": "ltr",
+  "categories": ["utilities", "lifestyle"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

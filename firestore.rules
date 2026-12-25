@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signed() { return request.auth != null && request.auth.token.email_verified == true; }
+  match /users/{uid} {
+   allow get: if signed() && request.auth.uid == uid;
+  }
+  match /buildings/{building}/machines/{machine} {
+   allow read: if signed() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.building == building;
+  }
+  // All mutations, history, private device tokens and invitations are server-only.
+ }
+}

@@ -1,0 +1,22 @@
+{
+  "hosting": {
+    "public": "public",
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          { "key": "X-Content-Type-Options", "value": "nosniff" },
+          { "key": "Referrer-Policy", "value": "no-referrer" },
+          { "key": "Cache-Control", "value": "no-cache" }
+        ]
+      }
+    ]
+  },
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs22",
+    "ignore": ["node_modules", ".env*", "test", "*.log", ".secret*"]
+  },
+  "firestore": { "rules": "firestore.rules" },
+  "emulators": { "firestore": { "port": 8890 } }
+}

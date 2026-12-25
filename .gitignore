@@ -8,3 +8,4 @@ node_modules/
 *serviceAccount*.json
 *adminsdk*.json
 .DS_Store
+public/vapid.txt

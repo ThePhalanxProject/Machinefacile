@@ -1,0 +1,76 @@
+const { initializeApp } = require("firebase-admin/app");
+const { getFirestore } = require("firebase-admin/firestore");
+const { getMessaging } = require("firebase-admin/messaging");
+const { setGlobalOptions } = require("firebase-functions/v2");
+const { onCall } = require("firebase-functions/v2/https");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { act, join, account } = require("./laundry");
+initializeApp();
+setGlobalOptions({ region: "europe-west1", maxInstances: 5 });
+const db = getFirestore();
+exports.join = onCall((req) => join(account(req), req.data));
+exports.laundry = onCall((req) => act(account(req), req.data));
+Object.assign(exports, require("./billing"));
+
+async function notify(uid, body, tag) {
+  const ref = db.doc("devices/" + uid);
+  const token = (await ref.get()).data()?.token;
+  if (!token) return;
+  try {
+    await getMessaging().send({
+      token,
+      data: { body, tag },
+      webpush: { headers: { TTL: "300" } },
+    });
+  } catch (e) {
+    console.warn("Push failed", e.code);
+  }
+}
+exports.remind = onSchedule("every 1 minutes", async () => {
+  const due = await db
+    .collection("reminders")
+    .where("due", "<=", Date.now())
+    .limit(100)
+    .get();
+  await Promise.all(
+    due.docs.map(async (job) => {
+      const target = await db.runTransaction(async (tx) => {
+        const task = (await tx.get(job.ref)).data();
+        if (!task || task.due > Date.now()) return;
+        const ref = db.doc(
+          "buildings/" + task.building + "/machines/" + task.id,
+        );
+        const m = (await tx.get(ref)).data();
+        tx.delete(job.ref);
+        if (m?.cycle !== job.id) return;
+        tx.update(ref, { status: "ready" });
+        return { uid: m.owner, id: task.id };
+      });
+      if (target)
+        await notify(
+          target.uid,
+          target.id + " · Votre linge est prêt à récupérer.",
+          job.id,
+        );
+    }),
+  );
+});
+exports.available = onDocumentUpdated(
+  "buildings/{building}/machines/{id}",
+  async (e) => {
+    const before = e.data.before.data(),
+      after = e.data.after.data();
+    if (!before.owner || after.status !== "free") return;
+    const room = db.doc("buildings/" + e.params.building);
+    const list = await room
+      .collection("watchers")
+      .where("until", ">", Date.now())
+      .get();
+    await Promise.all(
+      list.docs
+        .filter((w) => w.id !== before.owner)
+        .map((w) => notify(w.id, e.params.id + " est libre.", e.id)),
+    );
+  },
+);

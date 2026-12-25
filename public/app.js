@@ -1,0 +1,394 @@
+const $ = (id) => document.getElementById(id);
+const sdk = (name) =>
+  import("https://www.gstatic.com/firebasejs/11.10.0/firebase-" + name + ".js");
+let timer,
+  profile,
+  uid,
+  machines = [],
+  live = false,
+  selected,
+  call,
+  app;
+const paid = () => profile.admin || profile.paidUntil > Date.now();
+function note(message) {
+  clearTimeout(timer);
+  const box = $("note");
+  (document.querySelector("dialog[open]") || document.body).append(box);
+  box.textContent = message;
+  box.hidden = false;
+  timer = setTimeout(() => (box.hidden = true), 5500);
+}
+function error(e) {
+  if (e.code === "functions/failed-precondition") {
+    openPlans();
+    return;
+  }
+  note(
+    e.code?.startsWith("functions/") && e.code !== "functions/internal"
+      ? e.message
+      : e.code?.startsWith("auth/")
+        ? "Vérifiez votre e-mail et votre mot de passe, ou réinitialisez-le."
+        : "Connexion impossible. Réessayez.",
+  );
+}
+function bind(id, fn, event = "click") {
+  $(id).addEventListener(event, async (e) => {
+    e.preventDefault();
+    const button = e.submitter || $(id);
+    button.disabled = true;
+    try {
+      await fn();
+    } catch (err) {
+      error(err);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+function show(id, text) {
+  for (const key of ["loading", "login", "verify", "join"])
+    $(key).hidden = key !== id;
+  document.querySelector(".logout").hidden = id === "login";
+  if (text) $("intro").textContent = text;
+}
+async function boot() {
+  const [core, A, F, C, config] = await Promise.all([
+    sdk("app"),
+    sdk("auth"),
+    sdk("firestore"),
+    sdk("functions"),
+    fetch("/__/firebase/init.json").then((r) => r.json()),
+  ]);
+  app = core.initializeApp(config);
+  const auth = A.getAuth(app),
+    db = F.getFirestore(app),
+    api = C.getFunctions(app, "europe-west1");
+  call = async (name, data) => (await C.httpsCallable(api, name)(data)).data;
+  let register = false;
+  bind("toggle", () => {
+    register = !register;
+    $("submitLogin").textContent = register
+      ? "Créer mon compte"
+      : "Se connecter";
+    $("toggle").textContent = register
+      ? "J’ai déjà un compte"
+      : "Créer un compte";
+    $("pass").autocomplete = register ? "new-password" : "current-password";
+  });
+  bind(
+    "login",
+    async () => {
+      const email = $("email").value.trim(),
+        password = $("pass").value;
+      if (register) {
+        const result = await A.createUserWithEmailAndPassword(
+          auth,
+          email,
+          password,
+        );
+        await A.sendEmailVerification(result.user);
+      } else await A.signInWithEmailAndPassword(auth, email, password);
+    },
+    "submit",
+  );
+  bind("reset", async () => {
+    if (!$("email").value) return note("Saisissez votre adresse e-mail.");
+    await A.sendPasswordResetEmail(auth, $("email").value.trim());
+    note("Consultez votre messagerie.");
+  });
+  bind("verified", () => location.reload());
+  bind("resend", async () => {
+    await A.sendEmailVerification(auth.currentUser);
+    note("Lien envoyé.");
+  });
+  bind(
+    "join",
+    () => call("join", { name: $("name").value, code: $("code").value }),
+    "submit",
+  );
+  document.querySelectorAll(".logout").forEach(
+    (button) =>
+      (button.onclick = async () => {
+        if (localStorage.getItem("pushUid") === uid) {
+          try {
+            await call("laundry", { action: "device", token: "" });
+            localStorage.removeItem("pushUid");
+          } catch {}
+        }
+        await A.signOut(auth);
+        location.replace("/");
+      }),
+  );
+  let subscribed = false;
+  A.onAuthStateChanged(auth, async (user) => {
+    if (!user) {
+      if (uid) return location.reload();
+      return show("login");
+    }
+    uid = user.uid;
+    if (!user.emailVerified)
+      return show(
+        "verify",
+        "Validez votre adresse dans le message reçu, puis revenez ici.",
+      );
+    try {
+      await user.getIdToken(true);
+    } catch (e) {
+      return error(e);
+    }
+    F.onSnapshot(
+      F.doc(db, "users", uid),
+      (snap) => {
+        if (!snap.exists())
+          return show(
+            "join",
+            "Votre prénom sera visible sur les machines que vous utilisez.",
+          );
+        profile = snap.data();
+        $("onboarding").classList.add("hidden");
+        $("app").classList.add("visible");
+        $("member").textContent =
+          profile.name +
+          " · " +
+          profile.building +
+          (profile.admin ? " · Admin" : "");
+        $("plans").hidden = profile.admin;
+        if (!subscribed) {
+          subscribed = true;
+          F.onSnapshot(
+            F.collection(db, "buildings", profile.building, "machines"),
+            { includeMetadataChanges: true },
+            (list) => {
+              live = !list.metadata.fromCache;
+              machines = list.docs.map((d) => ({ ...d.data(), id: d.id }));
+              render();
+            },
+            () => {
+              live = false;
+              machines = [];
+              render();
+              note("Accès interrompu.");
+            },
+          );
+          const payment = new URLSearchParams(location.search).get("payment");
+          if (payment) {
+            note(
+              payment === "success"
+                ? "Retour de Stripe. Vérification du paiement…"
+                : "Paiement annulé.",
+            );
+            history.replaceState({}, "", "/");
+          }
+        }
+        render();
+      },
+      () => show("loading", "Accès refusé. Reconnectez-vous."),
+    );
+  });
+}
+function openPlans() {
+  $("portal").hidden = !profile.customer;
+  $("month").hidden = $("year").hidden = paid();
+  $("offer").showModal();
+}
+bind("plans", openPlans);
+for (const plan of ["month", "year", "portal"])
+  bind(plan, async () => {
+    const { url } = await call("billing", { plan });
+    if (url) location.assign(url);
+    else note("Paiement en cours de vérification.");
+  });
+async function change(action, m, extra = {}) {
+  if (!live || !navigator.onLine) throw Error("offline");
+  return call("laundry", {
+    action,
+    id: m.id,
+    cycle: m.cycle || null,
+    ...extra,
+  });
+}
+function button(parent, label, fn, style = "ghost") {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.className = "btn-mini " + style;
+  b.type = "button";
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      await fn();
+    } catch (e) {
+      error(e);
+    } finally {
+      b.disabled = false;
+    }
+  };
+  parent.append(b);
+}
+function choose(m) {
+  if (!paid() && (profile.used || m.type !== "washer")) return openPlans();
+  selected = m;
+  $("title").textContent = "Démarrer " + m.id;
+  $("warning").textContent = paid()
+    ? "Démarrez aussi la machine sur place."
+    : "Ce démarrage utilisera votre unique lavage offert. Le séchage nécessite un abonnement.";
+  const presets = m.type === "washer" ? [30, 45, 60, 90] : [40, 60, 80, 100];
+  $("minutes").value = presets[1];
+  $("choices").replaceChildren();
+  for (const n of presets)
+    button($("choices"), n + " min", () => ($("minutes").value = n));
+  $("duration").showModal();
+}
+bind("cancel", () => $("duration").close());
+bind(
+  "start",
+  async () => {
+    $("duration").close();
+    await change("start", selected, { minutes: Number($("minutes").value) });
+  },
+  "submit",
+);
+function render() {
+  for (const section of ["washer", "dryer"]) $(section).replaceChildren();
+  const online = live && navigator.onLine;
+  $("sync").textContent = online ? "En direct" : "Hors ligne";
+  $("sync").classList.toggle("live", online);
+  $("access").textContent = profile.admin
+    ? "Gestion de la résidence"
+    : paid()
+      ? (profile.cancelAtEnd ? "Fin le " : "Accès jusqu’au ") +
+        new Date(profile.paidUntil).toLocaleDateString("fr-FR")
+      : profile.used
+        ? "Abonnement requis pour le prochain cycle"
+        : "1 lavage offert · hors séchage";
+  const watch = profile.watchUntil > Date.now();
+  $("watchText").textContent = watch
+    ? "Alertes de disponibilité jusqu’à " +
+      new Date(profile.watchUntil).toLocaleTimeString("fr-FR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "Me prévenir si une machine se libère pendant 3 h";
+  $("watch").textContent = watch ? "Arrêter" : "Activer";
+  for (const m of machines) {
+    const card = document.createElement("article");
+    const mine = m.owner === uid,
+      ready = m.status === "ready" || (m.owner && m.end <= Date.now());
+    const free = m.status === "free";
+    card.className = "card";
+    card.id = m.id;
+    card.innerHTML =
+      '<div class="porthole"><svg viewBox="0 0 100 100"><circle class="ring-bg" cx="50" cy="50" r="42"/><circle class="ring-progress" cx="50" cy="50" r="42" stroke-dasharray="264"/></svg><div class="icon"></div></div><div class="label"></div><div class="status"></div><div class="who"></div><div class="time"></div><div class="actions"></div>';
+    const part = (k) => card.querySelector("." + k);
+    part("icon").textContent = m.type === "washer" ? "💧" : "☀️";
+    part("label").textContent = m.id;
+    part("status").classList.add(
+      free ? "libre" : ready ? "termine" : "en_cours",
+    );
+    part("status").textContent = free
+      ? "Libre"
+      : ready
+        ? "À récupérer"
+        : m.owner
+          ? "En cours"
+          : "Maintenance";
+    part("who").textContent = mine ? "Vous" : m.name || "";
+    const actions = part("actions");
+    if (online) {
+      if (free) button(actions, "Je l’utilise", () => choose(m), "primary");
+      if (profile.admin && !m.owner)
+        button(actions, free ? "Maintenance" : "Remettre en service", () =>
+          change("maintenance", m),
+        );
+      if (m.owner && (mine || profile.admin)) {
+        if (!ready) button(actions, "+10 min", () => change("extend", m));
+        else
+          button(
+            actions,
+            "Rappel " + (m.snoozes ? 2 : 5) + " min",
+            async () => {
+              await change("snooze", m);
+              note("Rappel programmé.");
+            },
+          );
+        button(
+          actions,
+          "Libérer",
+          () => {
+            if (confirm("Le linge a été retiré de " + m.id + " ?"))
+              return change("release", m);
+          },
+          "primary",
+        );
+      }
+    }
+    $(m.type).append(card);
+  }
+  updateTimers();
+}
+const announced = new Set();
+function updateTimers() {
+  for (const m of machines) {
+    if (!m.owner) continue;
+    const seconds = Math.max(0, Math.ceil((m.end - Date.now()) / 1000));
+    const card = $(m.id);
+    if (!seconds && m.owner === uid && !announced.has(m.cycle)) {
+      announced.add(m.cycle);
+      note(m.id + " · Votre linge est prêt à récupérer.");
+    }
+    card.querySelector(".time").textContent =
+      Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    const ring = card.querySelector(".ring-progress");
+    ring.style.stroke = "var(--busy)";
+    ring.style.strokeDashoffset =
+      264 *
+      Math.min(1, Math.max(0, 1 - (seconds * 1000) / (m.end - m.started)));
+  }
+}
+setInterval(() => {
+  if (profile) updateTimers();
+}, 1000);
+setInterval(() => {
+  if (profile) render();
+}, 15000);
+window.addEventListener("offline", () => {
+  live = false;
+  if (profile) render();
+});
+window.addEventListener("online", () => location.reload());
+async function enablePush() {
+  if (
+    !("Notification" in window) ||
+    (await Notification.requestPermission()) !== "granted"
+  )
+    throw {
+      code: "functions/unavailable",
+      message:
+        "Autorisez les notifications dans votre navigateur. Sur iPhone, ouvrez l’application depuis l’écran d’accueil.",
+    };
+  const M = await sdk("messaging");
+  const vapidKey = await fetch("/vapid.txt").then((r) =>
+    r.ok ? r.text() : "",
+  );
+  const options = {
+    serviceWorkerRegistration: await navigator.serviceWorker.ready,
+  };
+  if (vapidKey.trim()) options.vapidKey = vapidKey.trim();
+  const token = await M.getToken(M.getMessaging(app), options);
+  await call("laundry", { action: "device", token });
+  localStorage.setItem("pushUid", uid);
+  note("Rappels activés sur cet appareil.");
+}
+bind("push", enablePush);
+bind("watch", async () => {
+  const active = profile.watchUntil <= Date.now();
+  if (active) await enablePush();
+  await call("laundry", { action: "watch", active });
+});
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker
+    .register("/sw.js")
+    .catch(() => note("Notifications indisponibles."));
+boot().catch(() => {
+  $("loading").textContent =
+    "Firebase indisponible. Vérifiez la connexion et la configuration Hosting.";
+});
