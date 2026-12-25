@@ -6,8 +6,8 @@ async function main() {
   const [project, building, role, count = "1"] = process.argv.slice(2);
   if (!project || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project) ||
       !building || !/^[a-zA-Z0-9_-]+$/.test(building) ||
-      !["admin","resident"].includes(role) || !/^[1-9][0-9]?$/.test(count)) {
-    throw Error("Usage: node setup-gcloud.js PROJECT BUILDING admin|resident [1-99]");
+      role !== "admin" || !/^[1-9][0-9]?$/.test(count)) {
+    throw Error("Usage: node setup-gcloud.js PROJECT BUILDING admin [1-99]");
   }
 
   const account = execFileSync("gcloud", ["auth", "print-access-token"], {

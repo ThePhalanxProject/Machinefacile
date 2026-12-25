@@ -12,17 +12,25 @@ test(
   async () => {
     initializeApp({ projectId: "demo-mf" });
     const db = getFirestore(),
-      building = randomUUID(),
+      building = "residence01",
       room = db.doc("buildings/" + building);
     const washer = (id) => room.collection("machines").doc(id);
     const [a, b, c, admin] = Array.from({ length: 4 }, () => randomUUID());
-    for (const uid of [a, b, c, admin]) {
-      await db
-        .doc("invitations/" + digest(uid))
-        .set({ building, admin: uid === admin });
-      await join(uid, { name: "Alex", code: uid });
-      await assert.rejects(join(randomUUID(), { name: "Alex", code: uid }));
-    }
+    await room.set({created: Date.now()});
+    await join(a, { name: "Alex", admin: true, building: "other", paidUntil: 9999999999999 });
+    const profile = (await db.doc("users/" + a).get()).data();
+    assert.equal(profile.admin, false);
+    assert.equal(profile.building, building);
+    assert.equal(profile.paidUntil, 0);
+    await join(b, { name: "Bob", code: "" });
+    await join(c, { name: "Cam" });
+    await assert.rejects(join(admin, { name: "Sam", code: "invalid" }));
+    const invite = db.doc("invitations/" + digest(admin));
+    await invite.set({building, admin: false});
+    await assert.rejects(join(admin, {name: "Sam", code: admin}));
+    await invite.set({building, admin: true});
+    await join(admin, {name: "Sam", code: admin});
+    await assert.rejects(join(randomUUID(), {name: "Sam", code: admin}));
     for (const id of ["W01", "W02", "D01"])
       await washer(id).set({
         type: id === "D01" ? "dryer" : "washer",
@@ -47,6 +55,7 @@ test(
     await assert.rejects(release(admin, id, "old"));
     await act(a, { action: "extend", id, cycle });
     await release(admin, id, cycle);
+    await assert.rejects(join(a, {name: "Reset"}));
     await assert.rejects(start(a, id));
     await race([start(b, id), start(c, id)]);
     const m = (await washer(id).get()).data();

@@ -10,33 +10,34 @@ function account(req) {
   check(req.auth?.token.email_verified, "Validez votre adresse e-mail.");
   return req.auth.uid;
 }
-async function join(uid, { code, name }) {
-  const db = getFirestore(),
-    u = db.doc("users/" + uid);
-  check(
-    typeof name === "string" &&
-      name.trim() &&
-      name.length <= 24 &&
-      typeof code === "string",
-    "Vérifiez votre prénom et le code.",
-  );
-  const invitation = db.doc("invitations/" + digest(code.trim()));
+async function join(uid, { code = "", name } = {}) {
+  const db = getFirestore();
+  const user = db.doc("users/" + uid);
+  check(typeof name === "string" && name.trim() && name.length <= 24,
+    "Saisissez un prénom ou un pseudo de 24 caractères maximum.", "invalid-argument");
+  check(typeof code === "string" && code.length <= 128, "Code administrateur invalide.");
+  const invitation = code.trim() ? db.doc("invitations/" + digest(code.trim())) : null;
   return db.runTransaction(async (tx) => {
-    const [profile, invite] = await tx.getAll(u, invitation);
-    check(
-      !profile.exists && invite.exists,
-      "Invitation invalide ou déjà utilisée.",
-    );
-    const { building, admin } = invite.data();
-    tx.create(u, {
+    // Never trust a client-supplied building, role or subscription.
+    let building = "residence01";
+    const profile = await tx.get(user);
+    check(!profile.exists, "Compte déjà inscrit. Actualisez la page.");
+    if (invitation) {
+      const invite = (await tx.get(invitation)).data();
+      check(invite?.admin === true, "Code administrateur invalide ou déjà utilisé.");
+      building = invite.building;
+    }
+    const room = await tx.get(db.doc("buildings/" + building));
+    check(room.exists, "Résidence indisponible. Contactez l’administrateur.", "unavailable");
+    tx.create(user, {
       building,
-      admin: admin === true,
+      admin: Boolean(invitation),
       name: name.trim(),
       used: false,
       paidUntil: 0,
       watchUntil: 0,
     });
-    tx.delete(invitation);
+    if (invitation) tx.delete(invitation);
     return { ok: true };
   });
 }

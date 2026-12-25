@@ -4,7 +4,7 @@ French mobile web app for one or more residences. Each residence starts with fiv
 
 ## Access and pricing
 
-- One single-use invitation per account. Email verification required. Issue the admin invitation privately.
+- Any verified account can join residence01 without a code. Everyone who joins can view display names and machine status. Only admins use single-use invitations. Keep these private.
 - All registered residents of the building see current names and timers. Use a short display name. Other residents cannot see billing data or email addresses.
 - First successful washer start is free without a card. Starting consumes the offer immediately, even for an early release. Dryers require a subscription. Paid subscribers get both types for €1 per month or €10 per 12 months. A paid subscription supersedes any unused trial.
 - Only the current owner and a building admin can release a cycle, even after expiry. Admins can put idle machines into maintenance. Admin access is free. The admin controls appear on the machine cards.
@@ -33,10 +33,9 @@ If the first Eventarc deployment reports service agent propagation, wait a few m
 gcloud auth application-default login
 gcloud auth application-default set-quota-project "$PROJECT"
 node functions/setup.js "$PROJECT" residence01 admin
-node functions/setup.js "$PROJECT" residence01 resident 10
 ```
 
-4. Open https://YOUR_PROJECT_ID.web.app and register. Verify the email and redeem one invitation. Use a separate resident login to test the free wash.
+4. Open https://YOUR_PROJECT_ID.web.app and register. Verify the email. For admin access, expand “Je suis administrateur” and enter the invitation before submitting the profile. Residents enter only a display name. Use a separate resident login to test the free wash.
 5. For web push, generate a Web Push certificate key pair in Firebase project settings under Cloud Messaging. Put just the public VAPID key on one line in public/vapid.txt locally. Redeploy Hosting. Enable reminders in the app on the phone. For iOS use the installed home screen app. The service worker handles push only. Live use requires a connection.
 
 ## Stripe sandbox first
@@ -72,4 +71,4 @@ Run from the root with Java 21 and Firebase CLI installed. The tests use demo-mf
 firebase emulators:exec --only firestore --project demo-mf "npm --prefix functions test"
 ```
 
-Test on two real phones before inviting residents. Start the same machine simultaneously, try a non-owner release, confirm the owner can release after expiry, test admin override and verify reminders with both screens locked. Check account recovery, expired invitations (already redeemed), and blocked access from a second residence. No automatic invitation expiry is configured.
+Test on two real phones before inviting residents. Start the same machine simultaneously, try a non-owner release, confirm the owner can release after expiry, test admin override and verify reminders with both screens locked. Check account recovery, reused admin invitations, and blocked access from a second residence. No automatic invitation expiry is configured.

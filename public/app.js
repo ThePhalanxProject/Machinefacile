@@ -101,9 +101,28 @@ async function boot() {
     await A.sendEmailVerification(auth.currentUser);
     note("Lien envoyé.");
   });
+  $("adminJoin").addEventListener("toggle", () => {
+    const admin = $("adminJoin").open;
+    $("code").disabled = !admin;
+    $("code").required = admin;
+    if (!admin) $("code").value = "";
+  });
   bind(
     "join",
-    () => call("join", { name: $("name").value, code: $("code").value }),
+    async () => {
+      const data = { name: $("name").value.trim() };
+      if (!data.name) return note("Saisissez un prénom ou un pseudo.");
+      if ($("adminJoin").open) {
+        data.code = $("code").value.trim();
+        if (!data.code) return note("Saisissez votre code administrateur.");
+      }
+      try {
+        await call("join", data);
+      } catch (e) {
+        if (e.code !== "functions/internal") throw e;
+        note("Inscription impossible. Contactez l’administrateur (join/internal).");
+      }
+    },
     "submit",
   );
   document.querySelectorAll(".logout").forEach(
@@ -142,7 +161,7 @@ async function boot() {
         if (!snap.exists())
           return show(
             "join",
-            "Votre prénom sera visible sur les machines que vous utilisez.",
+            "Inscription libre, sans code. Tous les inscrits peuvent voir votre pseudo pendant vos cycles.",
           );
         profile = snap.data();
         $("onboarding").classList.add("hidden");

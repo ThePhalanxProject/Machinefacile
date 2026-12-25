@@ -551,18 +551,18 @@
         </div>
         <form id="join" hidden>
           <label
-            >Prénom visible dans la résidence<input
+            >Prénom ou pseudo<input
               class="ob-input"
               id="name"
               maxlength="24"
               required
           /></label>
-          <label
-            >Invitation à usage unique<input
-              class="ob-input"
-              id="code"
-              required
-          /></label>
+          <details id="adminJoin" style="margin-bottom: 20px">
+            <summary style="cursor: pointer">Je suis administrateur</summary>
+            <label>Code administrateur à usage unique
+              <input class="ob-input" id="code" maxlength="128" autocomplete="off" disabled>
+            </label>
+          </details>
           <button class="ob-btn">Rejoindre ma résidence</button>
         </form>
         <button class="plain logout" hidden>Se déconnecter</button>

@@ -9,10 +9,10 @@ async function run() {
     !projectId ||
     !building ||
     !/^[a-zA-Z0-9_-]+$/.test(building) ||
-    !["admin", "resident"].includes(role) ||
+    role !== "admin" ||
     !/^([1-9]|[1-9][0-9])$/.test(count)
   )
-    throw Error("node setup.js PROJECT BUILDING admin|resident [1-99]");
+    throw Error("node setup.js PROJECT BUILDING admin [1-99]");
   initializeApp({ projectId });
   const db = getFirestore(),
     room = db.doc("buildings/" + building);
