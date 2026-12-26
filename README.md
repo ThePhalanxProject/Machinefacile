@@ -115,3 +115,9 @@ New starts and extensions schedule two checks against the server-recorded cycle 
 At end plus ten minutes, the worker verifies that the same cycle is still assigned and asks each verified administrator of that residence to intervene. This operational email includes the machine ID and registered display name. It is independent of personal email settings. The machine stays assigned until someone authorized releases it. Dispatch and inbox times may differ. Jobs more than five minutes late are discarded.
 
 For a live check, start a new short cycle, leave it assigned for ten minutes after completion, then release it with another resident watching. Run `bash check-email.sh` to see the ready, overdue and free outcomes. A duplicate outcome on the fallback is expected if the first send succeeded.
+
+### Debugging administrator emails
+
+Run `bash check-admin.sh` from the email-enabled checkout for the past 24 hours. Look for an overdue task scheduled at the extended cycle end plus ten minutes. A personal reminder does not change that deadline. The minute scheduler also checks each residence for machines between ten and fifteen minutes overdue and marks each qualifying cycle once. This adds Firestore reads for the building list and one time-range query per building each minute. Both paths use the same Brevo deduplication key per cycle and administrator.
+
+A cancelled or superseded check found a changed assignment. No_admin means no admin profile in that residence. Inactive_or_unverified refers to the Firebase Authentication account. Accepted indicates Brevo accepted a request. Check Brevo transactional logs for actual delivery, blocking or bounces. The fallback can arrive up to one scheduler interval after the deadline plus delivery time. It does not backfill old or released assignments.

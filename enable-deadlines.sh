@@ -24,5 +24,5 @@ gcloud run services add-iam-policy-binding cyclemail --project "$project" --regi
 uri=$(gcloud run services describe cyclemail --region "$region" --project "$project" --format='value(status.url)')
 [[ "$uri" == https://*.run.app ]] || { echo "Missing private worker URL"; exit 1; }
 node -e 'const fs=require("node:fs"),file="./functions/email-enabled.json";fs.writeFileSync(file, JSON.stringify({...require(file),uri:process.argv[1]}))' "$uri"
-firebase deploy --project "$project" --only functions:emailAlerts
+firebase deploy --project "$project" --only functions:emailAlerts,functions:remind
 echo "Cycle email deadlines enabled for new cycles."

@@ -32,6 +32,10 @@ async function notify(uid, body, tag) {
   }
 }
 exports.remind = onSchedule("every 1 minutes", async () => {
+  await Promise.all([processReminders(), require("./deadlines").checkOverdue(db)]);
+});
+
+async function processReminders() {
   const due = await db
     .collection("reminders")
     .where("due", "<=", Date.now())
@@ -59,7 +63,7 @@ exports.remind = onSchedule("every 1 minutes", async () => {
         );
     }),
   );
-});
+}
 exports.available = onDocumentUpdated(
   "buildings/{building}/machines/{id}",
   async (e) => {
@@ -85,7 +89,7 @@ if (require("node:fs").existsSync(__dirname + "/email-enabled.json")) {
   const { deliver, sendBrevo } = require("./alerts");
   const { getFunctions } = require("firebase-admin/functions");
   const { onRequest } = require("firebase-functions/v2/https");
-  const { scheduleCycle, deadline } = require("./deadlines");
+  const { scheduleCycle, deadline, fallbackJob } = require("./deadlines");
   const { eventKind } = require("./alerts");
   const { serviceAccount, uri } = require("./email-enabled.json");
   const deps = {
@@ -115,6 +119,8 @@ if (require("node:fs").existsSync(__dirname + "/email-enabled.json")) {
     retry: true,
     timeoutSeconds: 120,
   }, async (event) => {
+    const backup = fallbackJob(event);
+    if (backup) return deadline(backup, deps);
     if (!uri) return deliver(event, deps);
     const before = event.data.before.data(), after = event.data.after.data();
     if (after.status === "running") {

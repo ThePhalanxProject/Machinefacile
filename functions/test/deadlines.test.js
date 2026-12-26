@@ -75,3 +75,57 @@ test("completion survives immediate release, extension invalidates jobs, snooze 
   assert.equal(sent.length,3);
   assert.deepEqual(sent[2].to,[{email:"resident@example.com"}]);
 });
+
+test("owner queue failure does not prevent scheduling the admin task", async () => {
+  const submitted = [], logs = [];
+  const event = {params:{id:"W01", building:"home"},data:{
+    before:{data:()=>({})},
+    after:{data:()=>({cycle:"test",owner:"u",status:"running",end:200000})}
+  }};
+  await assert.rejects(scheduleCycle(event, {enqueue:async job=>{
+    if (job.kind==="ready") throw Error("offline");
+    submitted.push(job.kind);
+  }},"https://worker.run.app", l=>logs.push(l)));
+  assert.deepEqual(submitted,["overdue"]);
+  assert.equal(logs[0].outcome,"enqueue_failed");
+});
+
+test("scheduler backup triggers once, uses same Brevo key and skips released cycles", {
+  skip: !process.env.FIRESTORE_EMULATOR_HOST
+}, async () => {
+  const {checkOverdue, fallbackJob} = require("../deadlines");
+  const db = getFirestore(initializeApp({projectId:"demo-mf"},"backup"));
+  const building = "backup", id = "D01", cycle = "late", end = Date.now()-600000;
+  const room = db.doc("buildings/"+building);
+  await room.set({created:end});
+  const ref = room.collection("machines").doc(id);
+  await ref.set({cycle,end,name:"Sam",owner:"test-owner",status:"ready",snoozes:3});
+  await db.doc("users/test-admin").set({building,admin:true});
+  await db.doc("users/another-admin").set({building:"different",admin:true});
+  const logs=[], log=l=>logs.push(l);
+  const due = end+600000;
+  await checkOverdue(db,due-1,log);
+  const before=await ref.get();
+  assert.equal(before.data().adminCheck,undefined);
+  await Promise.all([checkOverdue(db,due,log),checkOverdue(db,due+1000,log)]);
+  const after=await ref.get();
+  assert.equal(after.data().adminCheck,cycle);
+  assert.equal(logs.filter(l=>l.outcome==="fallback_requested" && l.machine===id).length,1);
+  const job=fallbackJob({params:{building,id},data:{before,after}});
+  assert.equal(job.kind,"overdue");
+  assert.equal(fallbackJob({params:{building,id},data:{before:after,after}}),undefined);
+  const requests=[];
+  const deps={db,now:()=>due+30000,log,
+    auth:{getUser:async uid=>({emailVerified:true,email:uid+"@example.com"})},
+    send:async message=>requests.push(message)};
+  await deadline(job,deps);
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].to[0].email,"test-admin@example.com");
+  assert.match(requests[0].textContent,/Sam/);
+  await deadline({building,id,cycle,end,kind:"overdue"},deps);
+  assert.equal(requests[0].headers.idempotencyKey,requests[1].headers.idempotencyKey);
+  await ref.update({owner:null,cycle:null,end:null,status:"free"});
+  await deadline(job,deps);
+  assert.equal(requests.length,2);
+  assert.equal(logs.at(-1).outcome,"cancelled");
+});
