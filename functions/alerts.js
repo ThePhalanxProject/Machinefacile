@@ -1,5 +1,15 @@
 const { digest } = require("./laundry");
 
+// Brevo requires a UUID. Keep it stable for retries of one event per user.
+function deliveryId(eventId, uid) {
+  const hex = digest(JSON.stringify([eventId, uid]));
+  const variant = (8 | (parseInt(hex[16], 16) & 3)).toString(16);
+  return [
+    hex.slice(0, 8), hex.slice(8, 12), "4" + hex.slice(13, 16),
+    variant + hex.slice(17, 20), hex.slice(20, 32),
+  ].join("-");
+}
+
 function eventKind(before, after) {
   if (before.owner && !after.owner && after.status === "free") return "free";
   if (after.owner && after.status === "ready" && after.alertedAt &&
@@ -7,14 +17,27 @@ function eventKind(before, after) {
     return after.snoozes ? "reminder" : "ready";
 }
 
-async function deliver(event, { db, auth, send, now = Date.now }) {
+function report(entry) {
+  console.log(JSON.stringify({ component: "machine-mail", ...entry }));
+}
+
+async function deliver(event, { db, auth, send, now = Date.now, log = report }) {
   const { building, id } = event.params;
   const before = event.data.before.data(), after = event.data.after.data();
   const kind = eventKind(before, after);
   const updated = event.data.after.updateTime;
   const at = updated.toMillis();
   // Retry only while the alert is still useful.
-  if (!kind || now() - at > 300000) return;
+  const record = (outcome, extra = {}) => log({ kind: kind || "update", outcome, ...extra });
+  if (!kind) {
+    if (after.status === "ready" && after.reminderAt > at)
+      record("snoozed");
+    else if (after.status === "running") record("waiting_for_timer");
+    return;
+  }
+  if (now() - at > 300000) return record("expired");
+  if (kind === "free" && before.end && before.end <= at && !before.alertedAt)
+    record("released_before_scheduler");
   const room = db.doc("buildings/" + building);
   const machine = room.collection("machines").doc(id);
   const recipients = [];
@@ -25,45 +48,56 @@ async function deliver(event, { db, auth, send, now = Date.now }) {
     }
   } else recipients.push(after.owner);
 
+  record("candidates", { count: recipients.length });
   async function one(uid) {
     const profile = (await db.doc("users/" + uid).get()).data();
-    if (profile?.building !== building || profile.emailAlerts === false) return;
-    if (kind === "free" && !(profile.watchUntil > now())) return;
+    if (profile?.building !== building) return record("profile_mismatch");
+    if (profile.emailAlerts === false) return record("disabled");
+    if (kind === "free" && !(profile.watchUntil > now())) return record("watch_expired");
     let user;
     try {
       user = await auth.getUser(uid);
     } catch (e) {
-      if (e.code === "auth/user-not-found") return;
+      if (e.code === "auth/user-not-found") return record("missing_account");
       throw e;
     }
-    if (!user.emailVerified || !user.email || user.disabled) return;
+    if (!user.emailVerified || !user.email || user.disabled) return record("inactive_or_unverified");
     const current = await machine.get();
-    if (!current.updateTime?.isEqual(updated) || now() - at > 300000) return;
+    if (now() - at > 300000) return record("expired");
+    const state = current.data();
+    // Check the logical reminder. Unrelated writes must not cancel delivery.
+    if (kind === "free" ? !current.updateTime?.isEqual(updated) :
+        state?.status !== "ready" || state.owner !== uid || state.cycle !== after.cycle ||
+        state.alertedAt !== after.alertedAt || state.reminderAt !== after.reminderAt)
+      return record("superseded");
     const label = (after.type === "dryer" ? "Sèche-linge " : "Lave-linge ") + id;
     const subject = kind === "free" ? label + " disponible" :
       (kind === "reminder" ? "Rappel · " : "") + label + " · Cycle terminé";
     const text = kind === "free"
       ? "La machine vient de se libérer. Vérifiez sa disponibilité dans l’application."
       : "Votre linge est prêt. Pensez à le récupérer puis à libérer la machine dans l’application.";
-    await send({
+    const result = await send({
       to: [{ email: user.email }],
       subject: "Machinefacile · " + subject,
       textContent: subject + "\n\n" + text + "\n\nOuvrir Machinefacile ou désactiver les alertes par e-mail :\nhttps://machinefacile-d94c9.web.app/",
-      headers: { idempotencyKey: digest(event.id + ":" + uid) },
+      headers: { idempotencyKey: deliveryId(event.id, uid) },
     });
+    record(result === "duplicate" ? "duplicate" : "accepted");
   }
   let failed = false;
   for (let i = 0; i < recipients.length; i += 5) {
     const results = await Promise.allSettled(recipients.slice(i, i + 5).map(one));
     for (const r of results) if (r.status === "rejected") {
-      console.error("Email alert failed", r.reason?.code || "network");
+      const code = String(r.reason?.code || "network");
+      record("failed", { severity: "ERROR", code: /^[a-z0-9_/-]{1,60}$/i.test(code) ? code : "unknown",
+        reason: r.reason?.providerReason || "unspecified" });
       failed = true;
     }
   }
   if (failed) throw Error("Retry email alerts");
 }
 
-module.exports = { eventKind, deliver };
+module.exports = { eventKind, deliver, deliveryId };
 
 async function sendBrevo(message, config, request = fetch) {
   const response = await request("https://api.brevo.com/v3/smtp/email", {
@@ -74,7 +108,18 @@ async function sendBrevo(message, config, request = fetch) {
   });
   if (response.ok) return;
   const error = await response.json().catch(() => ({}));
-  if (error.code === "duplicate_parameter") return;
-  throw Object.assign(Error("Email delivery failed"), { code: response.status });
+  if (error.code === "duplicate_parameter") return "duplicate";
+  // Never log a provider message, which could contain credentials or addresses.
+  const reasons = [
+    [/idempotency|uuid/i, "idempotency_key"],
+    [/IP address|unrecognised IP|unrecognized IP/i, "ip_restriction"],
+    [/sender|from address/i, "sender"],
+    [/recipient|to address/i, "recipient"],
+    [/activat|suspend|account.*blocked/i, "account_status"],
+    [/credits|quota/i, "quota"],
+  ];
+  const reason = reasons.find(([pattern]) => pattern.test(error.message || ""))?.[1]
+    || (/^[a-z_]{1,48}$/.test(error.code) ? error.code : "unknown");
+  throw Object.assign(Error("Email delivery failed"), { code: response.status, providerReason: reason });
 }
 module.exports.sendBrevo = sendBrevo;
