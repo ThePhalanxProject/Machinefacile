@@ -105,3 +105,13 @@ The script verifies the sender via Brevo, stores the sender and API key in Secre
 Email is enabled by default. Change it in **Alertes par e-mail**. Owners receive cycle and snooze notifications. Residents with a three-hour availability watch receive releases in the same residence except their own. Recipients are resolved individually through Firebase Authentication. Only the verified address, machine label, event message and opaque retry identifier go to Brevo. Update the privacy notice to cover Brevo before enabling delivery. Email runs independently of browser notifications. Delivery retries stop after five minutes or a machine update.
 
 Test with a short admin cycle. Confirm the completion message in the admin inbox and Brevo transactional logs. Activate a watch on a second verified account and release the machine. Only the watcher should receive the availability message. Repeat after disabling email. Check Firebase logs with `firebase functions:log --only emailAlerts --project machinefacile-d94c9`.
+
+### Timed owner emails and administrator intervention
+
+After Brevo setup, run `bash enable-deadlines.sh` from the same checkout. This enables Cloud Tasks, creates the cyclemail queue and private HTTP worker in europe-west1, and updates emailAlerts. The mf-alerts account enqueues tasks, acts as itself for OIDC and invokes the private worker. Keep the generated functions/email-enabled.json including the worker URL. No Hosting or Stripe changes are required.
+
+New starts and extensions schedule two checks against the server-recorded cycle end. The first sends the owner a completion email even if the machine was released at or after the deadline. Early release cancels it. The minute scheduler provides a fallback with the same Brevo deduplication key. Availability emails are triggered separately by release and go only to other active watchers. A requested snooze retains its own reminder and leaves the escalation deadline unchanged.
+
+At end plus ten minutes, the worker verifies that the same cycle is still assigned and asks each verified administrator of that residence to intervene. This operational email includes the machine ID and registered display name. It is independent of personal email settings. The machine stays assigned until someone authorized releases it. Dispatch and inbox times may differ. Jobs more than five minutes late are discarded.
+
+For a live check, start a new short cycle, leave it assigned for ten minutes after completion, then release it with another resident watching. Run `bash check-email.sh` to see the ready, overdue and free outcomes. A duplicate outcome on the fallback is expected if the first send succeeded.

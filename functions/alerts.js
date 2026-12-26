@@ -50,39 +50,20 @@ async function deliver(event, { db, auth, send, now = Date.now, log = report }) 
 
   record("candidates", { count: recipients.length });
   async function one(uid) {
-    const profile = (await db.doc("users/" + uid).get()).data();
-    if (profile?.building !== building) return record("profile_mismatch");
-    if (profile.emailAlerts === false) return record("disabled");
-    if (kind === "free" && !(profile.watchUntil > now())) return record("watch_expired");
-    let user;
-    try {
-      user = await auth.getUser(uid);
-    } catch (e) {
-      if (e.code === "auth/user-not-found") return record("missing_account");
-      throw e;
-    }
-    if (!user.emailVerified || !user.email || user.disabled) return record("inactive_or_unverified");
-    const current = await machine.get();
-    if (now() - at > 300000) return record("expired");
-    const state = current.data();
-    // Check the logical reminder. Unrelated writes must not cancel delivery.
-    if (kind === "free" ? !current.updateTime?.isEqual(updated) :
-        state?.status !== "ready" || state.owner !== uid || state.cycle !== after.cycle ||
-        state.alertedAt !== after.alertedAt || state.reminderAt !== after.reminderAt)
-      return record("superseded");
     const label = (after.type === "dryer" ? "Sèche-linge " : "Lave-linge ") + id;
     const subject = kind === "free" ? label + " disponible" :
       (kind === "reminder" ? "Rappel · " : "") + label + " · Cycle terminé";
     const text = kind === "free"
       ? "La machine vient de se libérer. Vérifiez sa disponibilité dans l’application."
       : "Votre linge est prêt. Pensez à le récupérer puis à libérer la machine dans l’application.";
-    const result = await send({
-      to: [{ email: user.email }],
-      subject: "Machinefacile · " + subject,
-      textContent: subject + "\n\n" + text + "\n\nOuvrir Machinefacile ou désactiver les alertes par e-mail :\nhttps://machinefacile-d94c9.web.app/",
-      headers: { idempotencyKey: deliveryId(event.id, uid) },
+    return sendTo(uid, building, kind, event.id, subject, text, {db,auth,send,log,now}, async () => {
+      const current = await machine.get();
+      const state = current.data();
+      if (now() - at > 300000) return false;
+      if (kind === "free") return current.updateTime?.isEqual(updated);
+      return state?.status === "ready" && state.owner === uid && state.cycle === after.cycle &&
+        state.alertedAt === after.alertedAt && state.reminderAt === after.reminderAt;
     });
-    record(result === "duplicate" ? "duplicate" : "accepted");
   }
   let failed = false;
   for (let i = 0; i < recipients.length; i += 5) {
@@ -97,7 +78,32 @@ async function deliver(event, { db, auth, send, now = Date.now, log = report }) 
   if (failed) throw Error("Retry email alerts");
 }
 
-module.exports = { eventKind, deliver, deliveryId };
+async function sendTo(uid, building, kind, key, subject, text, deps, stillValid) {
+    const {db, auth, send, log = report, now = Date.now} = deps;
+    const record = outcome => log({kind, outcome});
+    const profile = (await db.doc("users/" + uid).get()).data();
+    if (profile?.building !== building) return record("profile_mismatch");
+    if (kind === "overdue" ? profile.admin !== true : profile.emailAlerts === false) return record("disabled");
+    if (kind === "free" && !(profile.watchUntil > now())) return record("watch_expired");
+    let user;
+    try {
+      user = await auth.getUser(uid);
+    } catch (e) {
+      if (e.code === "auth/user-not-found") return record("missing_account");
+      throw e;
+    }
+    if (!user.emailVerified || !user.email || user.disabled) return record("inactive_or_unverified");
+    if (!await stillValid()) return record("superseded");
+    const result = await send({
+      to: [{ email: user.email }],
+      subject: "Machinefacile · " + subject,
+      textContent: subject + "\n\n" + text + "\n\nOuvrir Machinefacile :\nhttps://machinefacile-d94c9.web.app/",
+      headers: { idempotencyKey: deliveryId(key, uid) },
+    });
+    record(result === "duplicate" ? "duplicate" : "accepted");
+  }
+
+module.exports = { eventKind, deliver, deliveryId, report, sendTo };
 
 async function sendBrevo(message, config, request = fetch) {
   const response = await request("https://api.brevo.com/v3/smtp/email", {

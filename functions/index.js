@@ -83,14 +83,50 @@ exports.available = onDocumentUpdated(
 if (require("node:fs").existsSync(__dirname + "/email-enabled.json")) {
   const { getAuth } = require("firebase-admin/auth");
   const { deliver, sendBrevo } = require("./alerts");
+  const { getFunctions } = require("firebase-admin/functions");
+  const { onRequest } = require("firebase-functions/v2/https");
+  const { scheduleCycle, deadline } = require("./deadlines");
+  const { eventKind } = require("./alerts");
+  const { serviceAccount, uri } = require("./email-enabled.json");
+  const deps = {
+    db, auth: getAuth(),
+    send: (message) => sendBrevo(message, JSON.parse(process.env.MF_MAIL)),
+  };
+  exports.cyclemail = onRequest({
+    serviceAccount, invoker: "private", secrets: ["MF_MAIL"], timeoutSeconds: 120,
+  }, async (req, res) => {
+    const job = req.body?.data;
+    if (req.method !== "POST" || req.get("X-CloudTasks-QueueName") !== "cyclemail" ||
+        !["ready", "overdue"].includes(job?.kind) || !Number.isSafeInteger(job.end) ||
+        !/^[WD][0-9]{2}$/.test(job.id) || !/^[a-f0-9-]{36}$/.test(job.cycle) ||
+        typeof job.building !== "string" || job.building.includes("/")) return res.sendStatus(400);
+    try {
+      await deadline(job, deps);
+      res.sendStatus(204);
+    } catch (e) {
+      console.error("Cycle email failed", job.kind, e.code || "network", e.providerReason || "");
+      res.sendStatus(500);
+    }
+  });
   exports.emailAlerts = onDocumentUpdated({
     document: "buildings/{building}/machines/{id}",
     secrets: ["MF_MAIL"],
-    serviceAccount: require("./email-enabled.json").serviceAccount,
+    serviceAccount,
     retry: true,
     timeoutSeconds: 120,
-  }, (event) => deliver(event, {
-    db, auth: getAuth(),
-    send: (message) => sendBrevo(message, JSON.parse(process.env.MF_MAIL)),
-  }));
+  }, async (event) => {
+    if (!uri) return deliver(event, deps);
+    const before = event.data.before.data(), after = event.data.after.data();
+    if (after.status === "running") {
+      const queue = getFunctions().taskQueue("locations/europe-west1/functions/cyclemail");
+      await scheduleCycle(event, queue, uri);
+      return;
+    }
+    // The existing one-minute scheduler remains a fallback. Both routes use
+    // the same per-cycle Brevo key so a retry cannot send a second copy.
+    if (eventKind(before, after) === "ready") {
+      return deadline({ ...event.params, cycle: after.cycle, end: after.end, kind: "ready" }, deps);
+    }
+    return deliver(event, deps);
+  });
 }

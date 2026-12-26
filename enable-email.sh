@@ -23,7 +23,9 @@ for role in datastore.viewer firebaseauth.viewer eventarc.eventReceiver; do
   gcloud projects add-iam-policy-binding "$project" --member="serviceAccount:$sa" --role="roles/$role" --condition=None --quiet >/dev/null
 done
 gcloud secrets add-iam-policy-binding MF_MAIL --member="serviceAccount:$sa" --role=roles/secretmanager.secretAccessor --project "$project" --quiet >/dev/null
-printf '{"serviceAccount":"%s"}\n' "$sa" > functions/email-enabled.json
+if [[ ! -f functions/email-enabled.json ]]; then
+  printf '{"serviceAccount":"%s"}\n' "$sa" > functions/email-enabled.json
+fi
 # IAM changes may take a few minutes to reach Eventarc. Retry only this error.
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
