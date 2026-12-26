@@ -10,6 +10,7 @@ keys="$HOME/.machinefacile-android"
 mkdir -p "$keys"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+if [[ ${1:-} != --resume ]]; then
 for cmd in firebase gcloud java javac unzip keytool openssl curl node; do command -v "$cmd" >/dev/null || { echo "Install $cmd"; exit 1; }; done
 cache="/tmp/mf-android-$(id -u)"
 mkdir -p "$cache"
@@ -73,7 +74,21 @@ gcloud services enable fcm.googleapis.com --project "$project"
 sa="783528542331-compute@developer.gserviceaccount.com"
 gcloud projects add-iam-policy-binding "$project" --member="serviceAccount:$sa" --role=roles/firebasecloudmessaging.admin --condition=None --quiet >/dev/null
 firebase deploy --project "$project" --only functions:androidPush,functions:androidNotify
+fi
+[[ -s downloads/Machinefacile.apk && -s downloads/sha256.txt ]]
+echo "$(cat downloads/sha256.txt)  downloads/Machinefacile.apk" | sha256sum -c -
+for fn in androidPush androidNotify; do
+  state=$(gcloud functions describe "$fn" --gen2 --region=europe-west1 --project "$project" --format='value(state)')
+  [[ "$state" == ACTIVE ]] || { echo "$fn is $state. Stopping before publication."; exit 1; }
+done
 gcloud run services update androidpush --project "$project" --region europe-west1 --no-invoker-iam-check
+# A valid unsigned callable request must reach the app and fail its account check.
+status=$(curl -sS -o "$work/check.json" -w '%{http_code}' -H 'Content-Type: application/json' \
+  -d '{"data":{"action":"config"}}' "https://europe-west1-$project.cloudfunctions.net/androidPush")
+if [[ "$status" != 403 && "$status" != 401 ]] || ! grep -Eq 'PERMISSION_DENIED|UNAUTHENTICATED' "$work/check.json"; then
+  echo "Unexpected Android authentication response ($status). Stopping before publication."
+  exit 1
+fi
 if ! firebase hosting:sites:list --project "$project" --json | grep -F "$site" >/dev/null; then
   firebase hosting:sites:create "$site" --project "$project"
 fi
