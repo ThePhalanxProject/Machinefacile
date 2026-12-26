@@ -136,3 +136,22 @@ if (require("node:fs").existsSync(__dirname + "/email-enabled.json")) {
     return deliver(event, deps);
   });
 }
+
+const android = require("./android");
+exports.androidPush = onCall({ invoker: "private" }, async req => {
+  const uid = account(req);
+  if (req.data?.action === "config") {
+    // Public Android SDK identifiers only. No service credentials.
+    const {appId,apiKey} = require("./android-client.json");
+    return {appId,apiKey};
+  }
+  const device = await android.register(db, uid, req.data);
+  if (device) {
+    const test = android.message(device, "test", "", require("node:crypto").randomUUID());
+    await getMessaging().send(test);
+  }
+  return { ok: true };
+});
+exports.androidNotify = onDocumentUpdated({
+  document: "buildings/{building}/machines/{id}", retry: true,
+}, event => android.notifyAndroid(event, db, getMessaging()));

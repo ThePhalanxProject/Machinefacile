@@ -12,3 +12,15 @@ public/vapid.txt
 functions/stripe-enabled.json
 public/billing-mode.json
 functions/email-enabled.json
+android/.gradle/
+android/build/
+android/local.properties
+android/google-services.json
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
+public/download/sha256.txt
+downloads/sha256.txt
+functions/android-client.json
