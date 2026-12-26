@@ -65,7 +65,16 @@ Open the app as an administrator and choose **Tester Stripe**. Use Stripe's test
 
 ### Live
 
-After testing, verify the seller details, tax settings, cancellation and support information, terms and privacy notice before accepting payments. Run `bash stripe-setup.sh live` only when ready to create real Stripe resources. Confirm LIVE, use the live account secret key, then repeat the three deployment commands above. Residents can subscribe in live mode and administrators remain exempt. Switching mode replaces the endpoint configuration used by the app. Disable the old test webhook in the Stripe sandbox after switching.
+Use the French sole proprietor’s live Stripe account. Confirm the seller details, bank account, support contact, terms of sale, privacy notice and cancellation information before accepting payments. This launch assumes domestic sales under the French franchise en base de TVA. Live Checkout disables automatic tax and adds the exemption statement to new customer invoices. If the exemption ends, update the tax configuration before taking further payments, including renewals.
+
+In the authenticated Cloud Shell checkout run:
+
+```bash
+git pull --ff-only origin main
+bash launch-live.sh
+```
+
+Enter the live account ID, confirm LIVE and enter the matching secret key only at the hidden prompt. The script checks the account, creates the plans and webhook, stores secrets, deploys both billing functions, checks public reachability and publishes Hosting last. If setup succeeded but deployment failed, run `bash launch-live.sh --resume` in the same checkout. Check the first real invoice, webhook delivery and access in the app. Residents can subscribe and administrators remain exempt. Disable the old test webhook in the Stripe sandbox after switching.
 
 A verified webhook retrieves the latest Stripe subscription. Only a paid invoice and an active subscription with a matching customer, project and price grant access. A failed renewal does not extend access. Checkout expires after 35 minutes. During this window the same plan can be resumed. The script stops if the webhook already exists. For a failed deploy keep the existing setup files and rerun the deployment commands only. Back up the two configuration files before changing checkouts. Do not delete an existing live webhook to rerun setup.
 

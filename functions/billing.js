@@ -4,6 +4,7 @@ const { onCall, onRequest } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
 const { check, account } = require("./laundry");
 const config = require("./stripe-enabled.json");
+const tax = require("./tax").taxOptions(config);
 const sandbox = config.mode === "test";
 const secret = defineSecret("MF_STRIPE_" + config.mode.toUpperCase());
 const origin = () => "https://" + config.project + ".web.app";
@@ -43,7 +44,7 @@ exports.billing = onCall(
     if (!customer) {
       customer = (
         await stripe.customers.create(
-          { email: req.auth.token.email, metadata: { uid } },
+          { email: req.auth.token.email, metadata: { uid }, ...tax.customer },
           { idempotencyKey: "customer-" + uid },
         )
       ).id;
@@ -98,7 +99,7 @@ exports.billing = onCall(
     const session = await stripe.checkout.sessions.create(
       {
         mode: "subscription",
-        automatic_tax: { enabled: true },
+        automatic_tax: tax.automatic_tax,
         billing_address_collection: "required",
         customer_update: { address: "auto" },
         locale: "fr",

@@ -55,3 +55,26 @@ test("provision EUR plans, portal and webhook without a network or secret", asyn
   );
   assert.equal(calls.at(-1), "ep");
 });
+
+test("live merchant validation precedes Stripe writes", async () => {
+  const account = { id: "acct_demo", country: "FR", business_type: "individual",
+    charges_enabled: true, payouts_enabled: true, capabilities: { card_payments: "active" } };
+  const run = (changes) => provision({
+    accounts: { retrieve: async () => ({ ...account, ...changes }) },
+    prices: { list: async () => { throw Error("price lookup"); } },
+  }, "demo-mf", "live", null, account.id);
+  await assert.rejects(run({ id: "acct_other" }), /mismatch/);
+  await assert.rejects(run({ business_type: "company" }), /sole proprietor/);
+  await assert.rejects(run({ payouts_enabled: false }), /activation/);
+  await assert.rejects(run({ charges_enabled: false }), /activation/);
+  await assert.rejects(run({}), /price lookup/);
+});
+
+test("only confirmed French live billing uses the VAT exemption", () => {
+  const { taxOptions } = require("../tax");
+  assert.throws(() => taxOptions({ mode: "live" }), /Confirm/);
+  const live = taxOptions({ mode: "live", account: "acct_demo", tax: "franchise-FR" });
+  assert.equal(live.automatic_tax.enabled, false);
+  assert.match(live.customer.invoice_settings.footer, /TVA non applicable/);
+  assert.deepEqual(taxOptions({ mode: "test" }), { automatic_tax: { enabled: true }, customer: {} });
+});

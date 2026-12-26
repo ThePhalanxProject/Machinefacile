@@ -21,7 +21,7 @@ function updateOffer(){
   $("offerTitle").textContent = test ? "Stripe · Mode test" : "Mon abonnement";
   $("terms").textContent = !enabled ? "Les abonnements seront bientôt disponibles. Vos essais gratuits restent accessibles." :
     test ? "Simulation réservée aux administrateurs. Utilisez une carte de test Stripe. Aucun débit réel." :
-    "Lavages et séchages inclus. Paiement sécurisé par Stripe. Renouvellement automatique jusqu’à résiliation. Les essais inutilisés prennent fin dès l’abonnement.";
+    "Lavages et séchages inclus. TVA non applicable. Paiement sécurisé par Stripe. Renouvellement automatique jusqu’à résiliation. Les essais inutilisés prennent fin dès l’abonnement.";
   const until = test ? profile.testUntil : profile.paidUntil;
   $("billingStatus").textContent = enabled && subscribed ?
     ((test ? profile.testPlan : profile.plan)==="year"?"Annuel · ":"Mensuel · ")+

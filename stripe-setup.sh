@@ -7,7 +7,10 @@ mode=${1:-test}
 project=machinefacile-d94c9
 if [[ "$mode" != test && "$mode" != live ]]; then echo "Use test or live"; exit 1; fi
 if [[ "$mode" == live ]]; then
-  read -rp "This enables real payments. Type LIVE to continue: " confirm
+  read -rp "Your French auto-entrepreneur live Stripe account ID (acct_...): " MF_ACCOUNT
+  [[ "$MF_ACCOUNT" =~ ^acct_[a-zA-Z0-9]+$ ]] || exit 1
+  export MF_ACCOUNT
+  read -rp "Confirm this seller qualifies for franchise en base de TVA and is ready for real payments without VAT. Type LIVE: " confirm
   [[ "$confirm" == LIVE ]] || exit 1
 fi
 if [[ "$mode" == test && -e functions/stripe-enabled.json ]] && grep -q '"live"' functions/stripe-enabled.json; then

@@ -4,11 +4,22 @@ const fs = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const assert = require("node:assert/strict");
 const apiVersion = "2025-08-27.basil";
-async function provision(stripe, project, mode, save) {
+async function provision(stripe, project, mode, save, expectedAccount) {
+  assert(["test", "live"].includes(mode));
+  if (mode === "live") {
+    const a = await stripe.accounts.retrieve();
+    assert(expectedAccount && a.id === expectedAccount, "Stripe account ID mismatch.");
+    assert(a.country === "FR" && (a.business_type === "individual" ||
+      (a.business_type === "company" && a.company?.structure === "sole_proprietorship")),
+      "Verify the French sole proprietor account in Stripe.");
+    assert(a.charges_enabled && a.payouts_enabled && a.capabilities?.card_payments === "active",
+      "Complete Stripe activation for card payments and payouts.");
+  }
   const name = "machinefacile_" + project.replaceAll("-", "_");
   const url =
     "https://europe-west1-" + project + ".cloudfunctions.net/stripeWebhook";
   const config = { project, mode };
+  if (mode === "live") Object.assign(config, { account: expectedAccount, tax: "franchise-FR" });
   const once = (key) => ({ idempotencyKey: name + "_" + key + "_v1" });
   for (const plan of ["month", "year"]) {
     const lookup_key = name + "_" + plan;
@@ -131,7 +142,7 @@ async function run() {
       "functions/stripe-enabled.json",
       JSON.stringify(config, null, 2) + "\n",
     );
-  });
+  }, process.env.MF_ACCOUNT);
 }
 module.exports = { provision };
 if (require.main === module)
