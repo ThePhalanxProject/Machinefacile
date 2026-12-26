@@ -1,24 +1,65 @@
 <!doctype html>
 <html lang="fr"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Machinefacile pour Android</title>
+<title>Machinefacile pour iPhone et Android</title>
 <meta name="theme-color" content="#244655">
 <style>
 *{box-sizing:border-box}body{margin:0;color:#244655;font:16px/1.55 system-ui,sans-serif;background:#f2f6f5}main{max-width:570px;margin:auto;padding:32px 22px}header{font-weight:750;display:flex;gap:12px;align-items:center;font-size:21px}img{border-radius:16px}h1{font-size:clamp(34px,8vw,48px);line-height:1.06;letter-spacing:-.04em;margin:40px 0 16px}
 strong{font-weight:680}.cta{display:block;color:#193743;background:#f9b635;border-radius:16px;text-decoration:none;padding:17px;text-align:center;font-weight:750;margin:26px 0 6px}
 small{display:block;text-align:center}section{margin:26px 0;padding:20px;background:white;border-radius:20px}h2{font-size:19px;margin:0}ol{padding-left:22px;margin-bottom:0}li{padding:4px}li::marker{font-weight:bold}a{color:inherit}p{margin:12px 0}footer{font-size:14px}details{margin-top:16px;overflow-wrap:anywhere}code{font-size:12px}
+
+nav{display:flex;padding:5px;border-radius:16px;background:#dce7e8;margin:24px 0 16px}
+nav a{flex:1;padding:12px 0;text-align:center;border-radius:12px;font-weight:700;text-decoration:none}
+nav [aria-current]{background:#244655;color:white}
+section{margin:14px 0}h1{margin-top:24px;font-size:clamp(30px,7vw,42px)}
+.step{display:grid;grid-template-columns:42px 1fr;gap:12px;padding:16px 0;border-bottom:1px solid #e5eded}
+.step:last-child{border:0;padding-bottom:0}
+svg{width:42px;height:42px;padding:8px;color:#244655;background:#fff2cf;border-radius:12px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.step b{display:block;margin-bottom:4px}summary{cursor:pointer;font-weight:650}
 </style></head>
 <body><main>
 <header><img width="54" height="54" src="https://machinefacile-d94c9.web.app/icons/icon-192.png" alt="">Machinefacile</header>
 <h1>Votre linge est prêt ?<br>On vous prévient.</h1>
 <p>Recevez une notification sur votre téléphone à la fin du cycle, même quand l’application est fermée. Activez aussi les alertes de disponibilité pendant trois heures.</p>
-<a class="cta" href="Machinefacile.apk" download>Télécharger pour Android ↓</a>
+<nav aria-label="Votre téléphone"><a href="#iphone">iPhone</a><a href="#android">Android</a></nav>
+<div id="iphone">
+<small>Notifications à partir d’iOS 16.4</small>
+<section><h2>Installer sur iPhone</h2>
+<div class="step"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M17 7l-3 7-7 3 3-7z"/></svg>
+<div><b>1. Ouvrez Machinefacile dans Safari</b>Utilisez le bouton ci-dessous. Ajoutez la page de l’application, pas ce guide.</div></div>
+<div class="step"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V2m-5 5 5-5 5 5M7 10H4v12h16V10h-3"/></svg>
+<div><b>2. Touchez Partager</b>Si le bouton est masqué, ouvrez le menu <strong>•••</strong> de Safari.</div></div>
+<div class="step"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M7 12h10M12 7v10"/></svg>
+<div><b>3. Choisissez « Sur l’écran d’accueil »</b>Activez « Ouvrir comme app web » si cette option apparaît, puis touchez <strong>Ajouter</strong>.</div></div>
+<div class="step"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0M12 2V1"/></svg>
+<div><b>4. Activez les notifications</b>Ouvrez la nouvelle icône depuis l’écran d’accueil. Connectez-vous, touchez <strong>Activer les rappels sur cet appareil</strong>, puis <strong>Autoriser</strong>.</div></div>
+</section>
+<a class="cta" target="_blank" rel="noopener" href="https://machinefacile-d94c9.web.app/">Ouvrir Machinefacile ↗</a>
+<details><summary>Comment vérifier les alertes ?</summary>
+<p>Attendez le message « Rappels activés sur cet appareil. » Pour recevoir aussi les alertes de disponibilité, activez la veille de 3 h. Verrouillez votre iPhone et vérifiez la prochaine alerte.</p>
+<p>En cas de problème, vérifiez les notifications de l’app dans Réglages et le mode Concentration. Si le lien s’ouvre dans une messagerie, ouvrez-le dans Safari.</p></details></div>
+<div id="android"><a class="cta" href="Machinefacile.apk" download>Télécharger pour Android ↓</a>
 <small>Android 8 ou plus récent · Services Google Play requis</small>
 <section><h2>Installer et tester les alertes</h2>
 <ol><li>Ouvrez le fichier <strong>Machinefacile.apk</strong>. Si Android le demande, autorisez l’installation depuis ce navigateur uniquement pour cette installation.</li>
 <li>Ouvrez Machinefacile, connectez-vous et autorisez les notifications.</li>
 <li>Touchez <strong>Tester la notification</strong>. Vérifiez que le message apparaît dans vos notifications Android.</li></ol></section>
-<footer><p>Utilisez votre compte et votre abonnement habituels. Une connexion Internet est nécessaire.</p>
+<details><summary>Vérifier le fichier (SHA-256)</summary><code id="hash"></code></details></div><footer><p>Utilisez votre compte et votre abonnement habituels. Une connexion Internet est nécessaire.</p>
 <a href="https://machinefacile-d94c9.web.app/">Continuer sur le site web</a>
-<details><summary>Vérifier le fichier (SHA-256)</summary><code id="hash"></code></details></footer>
-</main><script>fetch('sha256.txt').then(r=>r.ok?r.text():'').then(h=>document.getElementById('hash').textContent=h)</script></body></html>
+</footer>
+</main><script>
+function selectPlatform(){
+  const platform=['#iphone','#android'].includes(location.hash)?location.hash:
+    (/Android/i.test(navigator.userAgent)?'#android':'#iphone');
+  document.querySelectorAll('nav a').forEach(link=>{
+    document.querySelector(link.hash).hidden=link.hash!==platform;
+    if(link.hash===platform)link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  });
+}
+selectPlatform();
+window.addEventListener('hashchange',selectPlatform);
+document.querySelectorAll('nav a').forEach(link=>link.onclick=e=>{
+  e.preventDefault();history.replaceState(null,'',link.hash);selectPlatform();
+});
+fetch('sha256.txt').then(r=>r.ok?r.text():'').then(h=>document.getElementById('hash').textContent=h)</script></body></html>
