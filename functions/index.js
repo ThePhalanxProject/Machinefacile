@@ -48,7 +48,7 @@ exports.remind = onSchedule("every 1 minutes", async () => {
         const m = (await tx.get(ref)).data();
         tx.delete(job.ref);
         if (m?.cycle !== job.id) return;
-        tx.update(ref, { status: "ready" });
+        tx.update(ref, { status: "ready", alertedAt: task.due });
         return { uid: m.owner, id: task.id };
       });
       if (target)
@@ -78,3 +78,19 @@ exports.available = onDocumentUpdated(
     );
   },
 );
+
+// Opt in only after configuring the sender in this checkout.
+if (require("node:fs").existsSync(__dirname + "/email-enabled.json")) {
+  const { getAuth } = require("firebase-admin/auth");
+  const { deliver, sendBrevo } = require("./alerts");
+  exports.emailAlerts = onDocumentUpdated({
+    document: "buildings/{building}/machines/{id}",
+    secrets: ["MF_MAIL"],
+    serviceAccount: require("./email-enabled.json").serviceAccount,
+    retry: true,
+    timeoutSeconds: 120,
+  }, (event) => deliver(event, {
+    db, auth: getAuth(),
+    send: (message) => sendBrevo(message, JSON.parse(process.env.MF_MAIL)),
+  }));
+}

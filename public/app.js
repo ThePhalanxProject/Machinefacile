@@ -322,6 +322,9 @@ function render() {
       ? (profile.cancelAtEnd ? "Fin le " : "Accès jusqu’au ") +
         new Date(profile.paidUntil).toLocaleDateString("fr-FR")
       : creditLabel();
+  const mail = profile.emailAlerts !== false;
+  $("mailStatus").textContent = "Alertes par e-mail " + (mail ? "activées" : "désactivées");
+  $("mailToggle").textContent = mail ? "Désactiver" : "Activer";
   const watch = profile.watchUntil > Date.now();
   $("watchText").textContent = watch
     ? "Alertes de disponibilité jusqu’à " +
@@ -499,6 +502,11 @@ async function enablePush() {
   localStorage.setItem("pushUid", uid);
   note("Rappels activés sur cet appareil.");
 }
+bind("mailToggle", async () => {
+  const active = profile.emailAlerts === false;
+  await call("laundry", { action: "emailAlerts", active });
+  note(active ? "Alertes par e-mail activées." : "Alertes par e-mail désactivées.");
+});
 bind("push", enablePush);
 bind("watch", async () => {
   const active = profile.watchUntil <= Date.now();
@@ -507,7 +515,9 @@ bind("watch", async () => {
     try { await enablePush(); } catch { foregroundOnly = true; }
   }
   await call("laundry", { action: "watch", active });
-  if (foregroundOnly) note("Alertes activées dans l’application ouverte uniquement.");
+  if (foregroundOnly) note(profile.emailAlerts === false
+    ? "Alertes activées dans l’application ouverte uniquement."
+    : "Alertes activées dans l’application et par e-mail.");
 });
 if ("serviceWorker" in navigator)
   navigator.serviceWorker

@@ -51,6 +51,11 @@ async function act(uid, data) {
     check(p, "Compte non inscrit.");
     const now = Date.now();
     const room = db.doc("buildings/" + p.building);
+    if (action === "emailAlerts") {
+      check(typeof data.active === "boolean");
+      tx.update(u, { emailAlerts: data.active });
+      return { ok: true };
+    }
     if (action === "device") {
       check(typeof token === "string" && token.length < 4096);
       tx.set(db.doc("devices/" + uid), { token });
@@ -59,7 +64,7 @@ async function act(uid, data) {
     if (action === "watch") {
       const until = data.active ? now + 180 * minute : 0;
       tx.update(u, { watchUntil: until });
-      tx.set(room.collection("watchers").doc(uid), { until });
+      tx.set(room.collection("watchers").doc(uid), { until, since: now });
       return { ok: true };
     }
     check(typeof id === "string" && /^[WD][0-9]{2}$/.test(id));
@@ -114,6 +119,7 @@ async function act(uid, data) {
       });
       return patch({
         status: "running",
+        alertedAt: null,
         owner: uid,
         name: p.name,
         cycle: key,

@@ -89,3 +89,19 @@ firebase emulators:exec --only firestore --project demo-mf "npm --prefix functio
 ```
 
 Test on two real phones before inviting residents. Start the same machine simultaneously, try a non-owner release, confirm the owner can release after expiry, test admin override and verify reminders with both screens locked. Check account recovery, reused admin invitations, and blocked access from a second residence. No automatic invitation expiry is configured.
+
+## Email alerts for Machinefacile
+
+Use the original live Cloud Shell checkout. In Brevo verify a sender, enable transactional email and create an API key that can list senders and send transactional emails. Use the API key, not the SMTP password.
+
+```bash
+cd ~/Machinefacile-Stripe
+git pull --ff-only origin main
+bash enable-email.sh
+```
+
+The script verifies the sender via Brevo, stores the sender and API key in Secret Manager as MF_MAIL and sets up a dedicated mf-alerts identity with Firestore and Firebase Authentication viewer access plus access to that secret. It deploys the email trigger, laundry, remind and Hosting. It preserves live Stripe settings. Keep the generated functions/email-enabled.json in this checkout. After a successful secret save, resume an interrupted deploy with `bash enable-email.sh --resume`.
+
+Email is enabled by default. Change it in **Alertes par e-mail**. Owners receive cycle and snooze notifications. Residents with a three-hour availability watch receive releases in the same residence except their own. Recipients are resolved individually through Firebase Authentication. Only the verified address, machine label, event message and opaque retry identifier go to Brevo. Update the privacy notice to cover Brevo before enabling delivery. Email runs independently of browser notifications. Delivery retries stop after five minutes or a machine update.
+
+Test with a short admin cycle. Confirm the completion message in the admin inbox and Brevo transactional logs. Activate a watch on a second verified account and release the machine. Only the watcher should receive the availability message. Repeat after disabling email. Check Firebase logs with `firebase functions:log --only emailAlerts --project machinefacile-d94c9`.

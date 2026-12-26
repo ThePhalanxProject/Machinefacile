@@ -11,3 +11,4 @@ node_modules/
 public/vapid.txt
 functions/stripe-enabled.json
 public/billing-mode.json
+functions/email-enabled.json
