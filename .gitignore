@@ -9,3 +9,5 @@ node_modules/
 *adminsdk*.json
 .DS_Store
 public/vapid.txt
+functions/stripe-enabled.json
+public/billing-mode.json

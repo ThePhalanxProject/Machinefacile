@@ -3,91 +3,118 @@ const { getFirestore } = require("firebase-admin/firestore");
 const { onCall, onRequest } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
 const { check, account } = require("./laundry");
-const secret = defineSecret("STRIPE_SECRET_KEY"),
-  signature = defineSecret("STRIPE_WEBHOOK_SECRET");
-const origin = () => "https://" + process.env.GCLOUD_PROJECT + ".web.app";
+const config = require("./stripe-enabled.json");
+const sandbox = config.mode === "test";
+const secret = defineSecret("MF_STRIPE_" + config.mode.toUpperCase());
+const origin = () => "https://" + config.project + ".web.app";
 function client() {
-  check(secret.value().startsWith("sk_"), "Paiements non configurés.");
-  return new Stripe(secret.value(), { apiVersion: "2025-08-27.basil" });
-}
-const { sync, valid, prices } = require("./entitlement");
-exports.billing = onCall({ secrets: [secret] }, async (req) => {
-  const uid = account(req),
-    db = getFirestore(),
-    u = db.doc("users/" + uid);
-  const p = (await u.get()).data();
-  check(p && !p.admin);
-  const stripe = client(),
-    plan = req.data.plan;
-  let customer = p.customer;
-  if (!customer) {
-    customer = (
-      await stripe.customers.create(
-        { email: req.auth.token.email, metadata: { uid } },
-        { idempotencyKey: "customer-" + uid },
-      )
-    ).id;
-    await u.update({ customer });
-  }
-  const portal = async () => ({
-    url: (
-      await stripe.billingPortal.sessions.create({
-        customer,
-        return_url: origin(),
-      })
-    ).url,
-  });
-  if (plan === "portal") return portal();
+  const { key } = JSON.parse(secret.value());
   check(
-    ["month", "year"].includes(plan) && prices()[plan],
-    "Offre indisponible.",
+    key.startsWith("sk_" + config.mode + "_") &&
+      process.env.GCLOUD_PROJECT === config.project,
+    "Configuration Stripe incorrecte.",
   );
-  const price = await stripe.prices.retrieve(prices()[plan]);
-  check(valid(price, plan), "Tarif Stripe incorrect.");
-  // Keep simultaneous requests on the same Checkout session until expiry.
-  const lock = await db.runTransaction(async (tx) => {
-    const current = (await tx.get(u)).data();
-    check(current.paidUntil <= Date.now(), "Abonnement déjà actif.");
-    if (current.pending?.until > Date.now()) {
-      check(
-        current.pending.plan === plan,
-        "Un paiement est déjà ouvert. Réessayez après son expiration.",
-      );
-      return current.pending;
+  return new Stripe(key, { apiVersion: "2025-08-27.basil" });
+}
+const { sync, valid } = require("./entitlement");
+exports.billing = onCall(
+  { secrets: [secret], invoker: "private" },
+  async (req) => {
+    const uid = account(req),
+      db = getFirestore(),
+      u = db.doc("users/" + uid);
+    const p = (await u.get()).data();
+    check(p, "Inscription requise.");
+    check(
+      sandbox ? p.admin : !p.admin,
+      sandbox
+        ? "Ouverture des abonnements prochainement."
+        : "Les administrateurs sont exemptés.",
+    );
+    const customerField = sandbox ? "testCustomer" : "customer";
+    const lockField = sandbox ? "testPending" : "pending";
+    check(
+      req.data.mode === config.mode,
+      "Actualisez la page avant de continuer.",
+    );
+    const stripe = client(),
+      plan = req.data.plan;
+    let customer = p[customerField];
+    if (!customer) {
+      customer = (
+        await stripe.customers.create(
+          { email: req.auth.token.email, metadata: { uid } },
+          { idempotencyKey: "customer-" + uid },
+        )
+      ).id;
+      await u.update({ [customerField]: customer });
     }
-    const next = { plan, until: Date.now() + 35 * 60000 };
-    tx.update(u, { pending: next });
-    return next;
-  });
-  const subs = await stripe.subscriptions.list({
-    customer,
-    status: "all",
-    limit: 10,
-  });
-  if (
-    subs.data.some(
-      (s) => !["canceled", "incomplete_expired"].includes(s.status),
-    )
-  )
-    return portal();
-  const session = await stripe.checkout.sessions.create(
-    {
-      mode: "subscription",
-      payment_method_types: ["card"],
+    const portal = async () => ({
+      url: (
+        await stripe.billingPortal.sessions.create({
+          customer,
+          return_url: origin(),
+          configuration: config.portal,
+          locale: "fr",
+        })
+      ).url,
+    });
+    if (plan === "portal") return portal();
+    check(
+      ["month", "year"].includes(plan) && config[plan],
+      "Offre indisponible.",
+    );
+    const price = await stripe.prices.retrieve(config[plan]);
+    check(valid(price, plan, config), "Tarif Stripe incorrect.");
+    // Keep simultaneous requests on the same Checkout session until expiry.
+    const lock = await db.runTransaction(async (tx) => {
+      const current = (await tx.get(u)).data();
+      check(
+        (sandbox ? current.testUntil || 0 : current.paidUntil) <= Date.now(),
+        "Abonnement déjà actif.",
+      );
+      if (current[lockField]?.until > Date.now()) {
+        check(
+          current[lockField].plan === plan,
+          "Un paiement est déjà ouvert. Réessayez après son expiration.",
+        );
+        return current[lockField];
+      }
+      const next = { plan, until: Date.now() + 35 * 60000 };
+      tx.update(u, { [lockField]: next });
+      return next;
+    });
+    const subs = await stripe.subscriptions.list({
       customer,
-      client_reference_id: uid,
-      subscription_data: { metadata: { uid } },
-      line_items: [{ price: price.id, quantity: 1 }],
-      success_url: origin() + "/?payment=success",
-      cancel_url: origin() + "/?payment=cancel",
-      expires_at: Math.floor(lock.until / 1000),
-    },
-    { idempotencyKey: "checkout-" + uid + "-" + lock.until },
-  );
-  return { url: session.url };
-});
+      status: "all",
+      limit: 10,
+    });
+    if (
+      subs.data.some(
+        (s) => !["canceled", "incomplete_expired"].includes(s.status),
+      )
+    )
+      return portal();
+    const session = await stripe.checkout.sessions.create(
+      {
+        mode: "subscription",
+        locale: "fr",
+        payment_method_types: ["card"],
+        customer,
+        client_reference_id: uid,
+        subscription_data: { metadata: { uid, project: config.project } },
+        line_items: [{ price: price.id, quantity: 1 }],
+        success_url: origin() + "/?payment=success",
+        cancel_url: origin() + "/?payment=cancel",
+        expires_at: Math.floor(lock.until / 1000),
+      },
+      { idempotencyKey: "checkout-" + uid + "-" + lock.until },
+    );
+    return { url: session.url };
+  },
+);
 exports.stripeWebhook = onRequest(
-  { secrets: [secret, signature] },
+  { secrets: [secret], invoker: "private" },
   async (req, res) => {
     if (req.method !== "POST") return res.sendStatus(405);
     const stripe = client();
@@ -96,7 +123,7 @@ exports.stripeWebhook = onRequest(
       event = stripe.webhooks.constructEvent(
         req.rawBody,
         req.headers["stripe-signature"],
-        signature.value(),
+        JSON.parse(secret.value()).signature,
       );
     } catch {
       return res.sendStatus(400);
@@ -110,6 +137,7 @@ exports.stripeWebhook = onRequest(
       ].includes(event.type)
     )
       return res.sendStatus(200);
+    if (event.livemode !== !sandbox) return res.sendStatus(400);
     const object = event.data.object;
     const id = event.type.startsWith("invoice.")
       ? object.parent?.subscription_details?.subscription || object.subscription
@@ -118,7 +146,7 @@ exports.stripeWebhook = onRequest(
     const sub = await stripe.subscriptions.retrieve(id, {
       expand: ["latest_invoice"],
     });
-    await sync(sub);
+    if (sub.metadata.project === config.project) await sync(sub, config);
     res.sendStatus(200);
   },
 );

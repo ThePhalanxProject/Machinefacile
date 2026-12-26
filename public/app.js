@@ -9,6 +9,28 @@ let timer,
   selected,
   call,
   app;
+let billingMode = "off", awaitingPayment = false;
+function updateOffer(){
+  const test = billingMode === "test" && profile.admin;
+  const enabled = test || (billingMode === "live" && !profile.admin);
+  const subscribed = test ? profile.testUntil > Date.now() : paid();
+  $("plans").hidden = profile.admin && !test;
+  $("plans").textContent = test ? "Tester Stripe" : "Abonnement";
+  $("portal").hidden = !enabled || !(test ? profile.testCustomer : profile.customer);
+  $("month").hidden = $("year").hidden = !enabled || subscribed;
+  $("offerTitle").textContent = test ? "Stripe · Mode test" : "Mon abonnement";
+  $("terms").textContent = !enabled ? "Les abonnements seront bientôt disponibles. Vos essais gratuits restent accessibles." :
+    test ? "Simulation réservée aux administrateurs. Utilisez une carte de test Stripe. Aucun débit réel." :
+    "Lavages et séchages inclus. Paiement sécurisé par Stripe. Renouvellement automatique jusqu’à résiliation. Les essais inutilisés prennent fin dès l’abonnement.";
+  const until = test ? profile.testUntil : profile.paidUntil;
+  $("billingStatus").textContent = enabled && subscribed ?
+    ((test ? profile.testPlan : profile.plan)==="year"?"Annuel · ":"Mensuel · ")+
+    ((test ? profile.testCancel : profile.cancelAtEnd)?"Fin le ":"Accès jusqu’au ")+new Date(until).toLocaleDateString("fr-FR") : "";
+  if (awaitingPayment && enabled && subscribed) {
+    awaitingPayment=false;
+    note(test ? "Paiement test confirmé par Stripe." : "Paiement confirmé. Votre abonnement est actif.");
+  }
+}
 const paid = () => profile.admin || profile.paidUntil > Date.now();
 function note(message) {
   clearTimeout(timer);
@@ -59,6 +81,10 @@ async function boot() {
     sdk("functions"),
     fetch("/__/firebase/init.json").then((r) => r.json()),
   ]);
+  try {
+    const response=await fetch("/billing-mode.json",{cache:"no-store"});
+    if(response.ok)billingMode=(await response.json()).mode;
+  }catch { /* The free trial works without billing configuration. */ }
   app = core.initializeApp(config);
   const auth = A.getAuth(app),
     db = F.getFirestore(app),
@@ -171,7 +197,7 @@ async function boot() {
           " · " +
           profile.building +
           (profile.admin ? " · Admin" : "");
-        $("plans").hidden = profile.admin;
+        updateOffer();
         if (!subscribed) {
           subscribed = true;
           F.onSnapshot(
@@ -200,12 +226,14 @@ async function boot() {
           );
           const payment = new URLSearchParams(location.search).get("payment");
           if (payment) {
+            awaitingPayment = payment === "success";
             note(
               payment === "success"
                 ? "Retour de Stripe. Vérification du paiement…"
                 : "Paiement annulé.",
             );
             history.replaceState({}, "", "/");
+            updateOffer();
           }
         }
         render();
@@ -215,14 +243,13 @@ async function boot() {
   });
 }
 function openPlans() {
-  $("portal").hidden = !profile.customer;
-  $("month").hidden = $("year").hidden = paid();
+  updateOffer();
   $("offer").showModal();
 }
 bind("plans", openPlans);
 for (const plan of ["month", "year", "portal"])
   bind(plan, async () => {
-    const { url } = await call("billing", { plan });
+    const { url } = await call("billing", { plan, mode:billingMode });
     if (url) location.assign(url);
     else note("Paiement en cours de vérification.");
   });

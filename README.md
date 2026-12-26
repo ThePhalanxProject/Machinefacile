@@ -38,30 +38,36 @@ node functions/setup.js "$PROJECT" residence01 admin
 4. Open https://YOUR_PROJECT_ID.web.app and register. Verify the email. For admin access, expand “Je suis administrateur” and enter the invitation before submitting the profile. Residents enter only a display name. Use a separate resident login to test the free wash.
 5. For web push, generate a Web Push certificate key pair in Firebase project settings under Cloud Messaging. Put just the public VAPID key on one line in public/vapid.txt locally. Redeploy Hosting. Enable reminders in the app on the phone. For iOS use the installed home screen app. The service worker handles push only. Live use requires a connection.
 
-## Stripe sandbox first
+## Stripe Checkout
 
-1. Create two recurring EUR prices, €1 every month and €10 every year. Enable the customer portal, payment method updates and cancellation at period end. Keep price switching disabled during the pilot.
-2. Create functions/.env locally with these two lines, substituting the price IDs.
+The setup script targets machinefacile-d94c9. Use the same signed-in Cloud Shell checkout throughout. Check your Stripe account and Firebase project before proceeding. The script creates recurring prices, a portal configuration and a signed webhook endpoint in the selected Stripe environment. It passes the key and signing secret through standard input to Firebase Secret Manager. The local files functions/stripe-enabled.json and public/billing-mode.json contain configuration only. Keep both in your deployment checkout. A fresh clone lacks these files and a full deploy could remove billing functions or hide checkout.
 
-```dotenv
-MONTH_PRICE=price_REPLACE_MONTH
-YEAR_PRICE=price_REPLACE_YEAR
+### Sandbox
+
+Use a dedicated Stripe sandbox. At the hidden prompt enter its secret key directly in Cloud Shell. Never paste the key into chat, terminal commands or GitHub. The setup command creates test resources but does not deploy or charge anyone.
+
+```bash
+git pull --ff-only origin main
+bash stripe-setup.sh test
 ```
 
-3. In Stripe, create a snapshot webhook destination for https://europe-west1-YOUR_PROJECT_ID.cloudfunctions.net/stripeWebhook with invoice.paid, invoice.payment_failed, customer.subscription.updated and customer.subscription.deleted. Use the same sandbox for prices, secret key and webhook signing secret.
-4. Enter the Stripe secret API key and signing secret only at the CLI prompts. Never commit credentials or paste them in issues.
+Deploy from this checkout after setup succeeds. The functions start private because this project's organization restricts allUsers bindings. To serve browsers and Stripe, allow public invocation for these two services only if authorized by your organization. The billing handler requires a verified Firebase account and validates the role, mode and plan. The webhook requires a valid Stripe signature.
 
-```sh
-firebase functions:secrets:set STRIPE_SECRET_KEY --project "$PROJECT"
-firebase functions:secrets:set STRIPE_WEBHOOK_SECRET --project "$PROJECT"
-npm --prefix functions pkg set config.stripeEnabled=true --json
-firebase deploy --project "$PROJECT" --only functions,hosting,firestore:rules
+```bash
+firebase deploy --project machinefacile-d94c9 --only functions:billing,functions:stripeWebhook,hosting
+gcloud run services update billing --project machinefacile-d94c9 --region europe-west1 --no-invoker-iam-check
+gcloud run services update stripewebhook --project machinefacile-d94c9 --region europe-west1 --no-invoker-iam-check
 ```
 
-Keep the stripeEnabled flag set in every checkout used for full deployments after enabling payments. A full deployment without the flag can propose deleting the billing functions.
+Verify both functions deployed and check the endpoint in Stripe. The function URL uses stripeWebhook with a capital W. If your Cloud Run service name differs, use the deployed service name from gcloud run services list.
 
-5. Check the deployed webhook URL and delivery logs. Access is granted by a verified webhook after retrieving an active subscription with a paid invoice. A return from Checkout alone grants nothing. A failed renewal does not extend access. An abandoned checkout can be resumed on the same plan. Changing plans may take up to 35 minutes while it expires.
-6. Test both prices, cancellation, failed renewal and payment recovery. Use separate Firebase projects for sandbox and live data. Repeat the setup with live prices and secrets only after checking the payment flow, seller details, terms, privacy information, support and tax settings. No live credentials are included.
+Open the app as an administrator and choose **Tester Stripe**. Use Stripe's test Visa 4242 4242 4242 4242 with a future expiry and any three-digit CVC. Check for confirmation in the app and a successful invoice.paid delivery in Stripe. Only administrators can test. Test customers, locks, payment dates and subscription IDs are independent of real subscriptions. Test both plans with separate test admin accounts or cancel a test subscription immediately in Stripe before testing another plan. Use **Gérer ou résilier** to verify payment method updates and cancellation at period end. Check a declined card and failed renewal too.
+
+### Live
+
+After testing, verify the seller details, tax settings, cancellation and support information, terms and privacy notice before accepting payments. Run `bash stripe-setup.sh live` only when ready to create real Stripe resources. Confirm LIVE, use the live account secret key, then repeat the three deployment commands above. Residents can subscribe in live mode and administrators remain exempt. Switching mode replaces the endpoint configuration used by the app. Disable the old test webhook in the Stripe sandbox after switching.
+
+A verified webhook retrieves the latest Stripe subscription. Only a paid invoice and an active subscription with a matching customer, project and price grant access. A failed renewal does not extend access. Checkout expires after 35 minutes. During this window the same plan can be resumed. The script stops if the webhook already exists. For a failed deploy keep the existing setup files and rerun the deployment commands only. Back up the two configuration files before changing checkouts. Do not delete an existing live webhook to rerun setup.
 
 ## Automated checks
 

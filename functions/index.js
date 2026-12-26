@@ -13,7 +13,7 @@ exports.join = onCall((req) => join(account(req), req.data));
 exports.laundry = onCall((req) => act(account(req), req.data));
 // Firebase discovers secret parameters before applying the CLI's --only filter.
 // Keep the Stripe module unloaded until this deployment opts into billing.
-if (require("./package.json").config?.stripeEnabled === true) {
+if (require("node:fs").existsSync(__dirname + "/stripe-enabled.json")) {
   Object.assign(exports, require("./billing"));
 }
 

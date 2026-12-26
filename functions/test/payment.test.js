@@ -62,3 +62,39 @@ test(
     assert.ok((await until()) <= Date.now());
   },
 );
+test(
+  "sandbox cannot credit real access or consume either trial",
+  { skip: !process.env.FIRESTORE_EMULATOR_HOST },
+  async () => {
+    const uid = randomUUID(),
+      u = getFirestore().doc("users/" + uid);
+    await u.set({
+      admin: true,
+      testCustomer: "fake",
+      paidUntil: 0,
+      used: false,
+      dryerUsed: false,
+    });
+    const sub = {
+      id: "sub_test",
+      metadata: { uid },
+      customer: "fake",
+      livemode: false,
+      status: "active",
+      latest_invoice: { status: "paid" },
+      cancel_at_period_end: false,
+      items: { data: [{ price, current_period_end: 2000000000 }] },
+    };
+    await sync(sub, { mode: "test", month: price.id });
+    const result = (await u.get()).data();
+    assert.equal(result.testUntil, 2000000000000);
+    assert.equal(result.paidUntil, 0);
+    assert.equal(result.used, false);
+    assert.equal(result.dryerUsed, false);
+    await sync(
+      { ...sub, status: "canceled" },
+      { mode: "test", month: price.id },
+    );
+    assert.equal((await u.get()).data().testUntil, 0);
+  },
+);
