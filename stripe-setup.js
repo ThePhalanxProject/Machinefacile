@@ -22,10 +22,12 @@ async function provision(stripe, project, mode, save) {
       (await stripe.prices.create(
         {
           currency: "eur",
+          tax_behavior: "inclusive",
           unit_amount: amount,
           recurring: { interval: plan },
           lookup_key,
           product_data: {
+            tax_code: "txcd_10103000",
             name:
               "Machines faciles · " + (plan === "month" ? "Mensuel" : "Annuel"),
           },
@@ -36,6 +38,7 @@ async function provision(stripe, project, mode, save) {
       price.active &&
         price.unit_amount === amount &&
         price.currency === "eur" &&
+        price.tax_behavior === "inclusive" &&
         price.recurring.interval === plan &&
         price.recurring.interval_count === 1 &&
         price.livemode === (mode === "live"),
@@ -43,18 +46,35 @@ async function provision(stripe, project, mode, save) {
     );
     config[plan] = price.id;
   }
-  const portal = await stripe.billingPortal.configurations.create(
-    {
-      business_profile: { headline: "Gérez votre abonnement Machines faciles" },
-      default_return_url: "https://" + project + ".web.app/",
-      features: {
-        payment_method_update: { enabled: true },
-        invoice_history: { enabled: true },
-        subscription_cancel: { enabled: true, mode: "at_period_end" },
+  const available = await stripe.billingPortal.configurations.list({
+    active: true,
+    limit: 100,
+  });
+  const portal =
+    available.data.find(
+      (p) =>
+        p.metadata?.project === project &&
+        p.default_return_url === "https://" + project + ".web.app/" &&
+        p.features.subscription_cancel.enabled &&
+        p.features.subscription_cancel.mode === "at_period_end" &&
+        p.features.invoice_history.enabled &&
+        p.features.payment_method_update.enabled,
+    ) ||
+    (await stripe.billingPortal.configurations.create(
+      {
+        metadata: { project },
+        business_profile: {
+          headline: "Gérez votre abonnement Machines faciles",
+        },
+        default_return_url: "https://" + project + ".web.app/",
+        features: {
+          payment_method_update: { enabled: true },
+          invoice_history: { enabled: true },
+          subscription_cancel: { enabled: true, mode: "at_period_end" },
+        },
       },
-    },
-    once("portal"),
-  );
+      once("portal"),
+    ));
   config.portal = portal.id;
   const endpoints = await stripe.webhookEndpoints.list({ limit: 100 });
   const found = endpoints.data.find((e) => e.url === url);

@@ -40,11 +40,11 @@ node functions/setup.js "$PROJECT" residence01 admin
 
 ## Stripe Checkout
 
-The setup script targets machinefacile-d94c9. Use the same signed-in Cloud Shell checkout throughout. Check your Stripe account and Firebase project before proceeding. The script creates recurring prices, a portal configuration and a signed webhook endpoint in the selected Stripe environment. It passes the key and signing secret through standard input to Firebase Secret Manager. The local files functions/stripe-enabled.json and public/billing-mode.json contain configuration only. Keep both in your deployment checkout. A fresh clone lacks these files and a full deploy could remove billing functions or hide checkout.
+The setup script targets machinefacile-d94c9. Use the same signed-in Cloud Shell checkout throughout. Check your Stripe account and Firebase project before proceeding. The script reuses or creates VAT-inclusive recurring prices and a portal configuration, then creates a signed webhook endpoint in the selected Stripe environment. It passes the key and signing secret through standard input to Firebase Secret Manager. The local files functions/stripe-enabled.json and public/billing-mode.json contain configuration only. Keep both in your deployment checkout. A fresh clone lacks these files and a full deploy could remove billing functions or hide checkout.
 
 ### Sandbox
 
-Use a dedicated Stripe sandbox. At the hidden prompt enter its secret key directly in Cloud Shell. Never paste the key into chat, terminal commands or GitHub. The setup command creates test resources but does not deploy or charge anyone.
+Use The Phalanx Project sandbox. Checkout requests Stripe Tax and saves the billing address. Configure the head office and any applicable registrations separately in Stripe Tax. Both prices include any applicable VAT. At the hidden prompt enter its secret key directly in Cloud Shell. Never paste the key into chat, terminal commands or GitHub. The setup command creates test resources but does not deploy or charge anyone.
 
 ```bash
 git pull --ff-only origin main

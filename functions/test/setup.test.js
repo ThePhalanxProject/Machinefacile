@@ -8,6 +8,8 @@ test("provision EUR plans, portal and webhook without a network or secret", asyn
     prices: {
       list: async () => ({ data: [] }),
       create: async (p) => {
+        assert.equal(p.tax_behavior, "inclusive");
+        assert.equal(p.product_data.tax_code, "txcd_10103000");
         created.push(p.unit_amount);
         return {
           ...p,
@@ -20,6 +22,7 @@ test("provision EUR plans, portal and webhook without a network or secret", asyn
     },
     billingPortal: {
       configurations: {
+        list: async () => ({ data: [] }),
         create: async (p) => {
           assert.equal(p.features.subscription_cancel.mode, "at_period_end");
           return { id: "bpc" };

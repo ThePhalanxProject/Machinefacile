@@ -11,6 +11,7 @@ function valid(price, plan, expected = prices()) {
     price.recurring?.interval === plan &&
     price.recurring.interval_count === 1 &&
     price.currency === "eur" &&
+    price.tax_behavior === "inclusive" &&
     price.unit_amount === (plan === "year" ? 1000 : 100)
   );
 }

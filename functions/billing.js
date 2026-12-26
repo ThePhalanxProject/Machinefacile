@@ -98,6 +98,9 @@ exports.billing = onCall(
     const session = await stripe.checkout.sessions.create(
       {
         mode: "subscription",
+        automatic_tax: { enabled: true },
+        billing_address_collection: "required",
+        customer_update: { address: "auto" },
         locale: "fr",
         payment_method_types: ["card"],
         customer,

@@ -8,12 +8,14 @@ process.env.MONTH_PRICE = "price_m";
 process.env.YEAR_PRICE = "price_y";
 const price = {
   currency: "eur",
+  tax_behavior: "inclusive",
   unit_amount: 100,
   recurring: { interval: "month", interval_count: 1 },
   id: "price_m",
 };
 test("only the configured €1 monthly and €10 annual prices qualify", () => {
   assert.ok(valid(price, "month"));
+  assert.ok(!valid({ ...price, tax_behavior: "exclusive" }, "month"));
   assert.ok(
     valid(
       {
