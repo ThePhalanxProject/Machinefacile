@@ -1,5 +1,6 @@
 // Run via stripe-setup.sh from the repository root.
 const Stripe = require("./functions/node_modules/stripe");
+const { matchesKey } = require("./functions/stripe-key");
 const fs = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const assert = require("node:assert/strict");
@@ -115,9 +116,14 @@ async function run() {
   const [mode, project] = process.argv.slice(2);
   assert(["live", "test"].includes(mode) && project === "machinefacile-d94c9");
   const key = fs.readFileSync(0, "utf8").trim();
-  if (!key.startsWith("sk_" + mode + "_"))
-    throw Error("Use a Stripe secret key matching the selected mode.");
+  if (!matchesKey(key, mode))
+    throw Error("Use an rk_ or sk_ server key matching the selected mode.");
   const stripe = new Stripe(key, { apiVersion });
+  if (key.startsWith("rk_")) {
+    // Check runtime read access before creating resources. Do not log results.
+    await stripe.subscriptions.list({ limit: 1 });
+    await stripe.invoices.list({ limit: 1 });
+  }
   await provision(stripe, project, mode, (config, signature) => {
     const secret = "MF_STRIPE_" + mode.toUpperCase();
     const result = spawnSync(

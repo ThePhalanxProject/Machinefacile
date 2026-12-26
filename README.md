@@ -74,6 +74,8 @@ git pull --ff-only origin main
 bash launch-live.sh
 ```
 
+A dedicated restricted account key (`rk_live_`) is supported. Grant read access for account details, subscriptions and invoices, and write access for Customers, Checkout Sessions, the billing portal, Products, Prices and Webhook Endpoints. The last three need write access for setup only. At runtime keep Prices readable. No payout or transfer permissions are required. If Stripe rejects a request, check its missing permission in the Dashboard. Never send a key in chat.
+
 Enter the live account ID, confirm LIVE and enter the matching secret key only at the hidden prompt. The script checks the account, creates the plans and webhook, stores secrets, deploys both billing functions, checks public reachability and publishes Hosting last. If setup succeeded but deployment failed, run `bash launch-live.sh --resume` in the same checkout. Check the first real invoice, webhook delivery and access in the app. Residents can subscribe and administrators remain exempt. Disable the old test webhook in the Stripe sandbox after switching.
 
 A verified webhook retrieves the latest Stripe subscription. Only a paid invoice and an active subscription with a matching customer, project and price grant access. A failed renewal does not extend access. Checkout expires after 35 minutes. During this window the same plan can be resumed. The script stops if the webhook already exists. For a failed deploy keep the existing setup files and rerun the deployment commands only. Back up the two configuration files before changing checkouts. Do not delete an existing live webhook to rerun setup.

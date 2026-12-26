@@ -5,13 +5,14 @@ const { defineSecret } = require("firebase-functions/params");
 const { check, account } = require("./laundry");
 const config = require("./stripe-enabled.json");
 const tax = require("./tax").taxOptions(config);
+const { matchesKey } = require("./stripe-key");
 const sandbox = config.mode === "test";
 const secret = defineSecret("MF_STRIPE_" + config.mode.toUpperCase());
 const origin = () => "https://" + config.project + ".web.app";
 function client() {
   const { key } = JSON.parse(secret.value());
   check(
-    key.startsWith("sk_" + config.mode + "_") &&
+    matchesKey(key, config.mode) &&
       process.env.GCLOUD_PROJECT === config.project,
     "Configuration Stripe incorrecte.",
   );

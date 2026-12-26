@@ -78,3 +78,16 @@ test("only confirmed French live billing uses the VAT exemption", () => {
   assert.match(live.customer.invoice_settings.footer, /TVA non applicable/);
   assert.deepEqual(taxOptions({ mode: "test" }), { automatic_tax: { enabled: true }, customer: {} });
 });
+
+test("restricted and standard server keys are isolated by mode", () => {
+  const { matchesKey } = require("../stripe-key");
+  for (const mode of ["test", "live"]) {
+    for (const prefix of ["rk", "sk"]) {
+      const key = prefix + "_" + mode + "_example";
+      assert.equal(matchesKey(key, mode), true);
+      assert.equal(matchesKey(key, mode === "test" ? "live" : "test"), false);
+    }
+    for (const invalid of ["rk_live_", "pk_live_example", "sk_org_live_example", "rk_test_a b", null])
+      assert.equal(matchesKey(invalid, mode), false);
+  }
+});

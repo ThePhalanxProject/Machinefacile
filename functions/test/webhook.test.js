@@ -10,7 +10,7 @@ test("signed sandbox events, invalid signatures and environment isolation", asyn
   const resolve = resolver._resolveFilename;
   const signing = randomUUID();
   process.env.MF_STRIPE_TEST = JSON.stringify({
-    key: "sk_test_" + randomUUID(),
+    key: "rk_test_" + randomUUID(),
     signature: signing,
   });
   process.env.GCLOUD_PROJECT = "demo-mf";
